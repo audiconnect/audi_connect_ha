@@ -2061,3 +2061,43 @@ def test_maintenance_source_disagreement_is_evidence_not_conversion(
     assert row["selected"]["value"] == 15300
     assert car.family_readings[ident]["eu_data_act"]["value"] == optional_value
     assert car.readings[ident] == before
+
+
+@pytest.mark.parametrize("delivered", ["dataset_received", "no_new_dataset"])
+@pytest.mark.parametrize(
+    "failed", ["unavailable", "subscription_unavailable", "vehicle_access_denied"]
+)
+def test_mixed_data_act_delivery_reports_partial_account_health(delivered, failed):
+    from types import SimpleNamespace
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+    from custom_components.audiconnect.v3.status_engine import StatusEngine
+
+    other = "WAUZZZ4M0MD123457"
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    affected = V3Vehicle(other, "Audi", "Q5", "q5", "DE")
+    client = DataActClient(None)
+    client.delivery_states.update({VIN: delivered, other: failed})
+    status = StatusEngine(
+        hass=None,
+        entry=None,
+        auth=SimpleNamespace(data_act_client=client),
+        transport=None,
+        storage=None,
+        vehicles={VIN.lower(): car, other.lower(): affected},
+        profiles={},
+        discover=None,
+        known_inventory=None,
+        operation_request=None,
+        api_record=None,
+    )
+    report = status.data_act_poll_status()
+    assert report["result"] == delivered
+    assert report["connection_state"] == "partial"
+    assert report["delivery_states"] == {delivered: 1, failed: 1}
+    assert status.data_act_poll_status(car)["connection_state"] == "connected"
+    assert status.data_act_poll_status(affected)["connection_state"] == failed
+    status._data_act_processing_failed = True
+    assert status.data_act_poll_status()["connection_state"] == "unavailable"
+    client.authorization_required = True
+    assert status.data_act_poll_status()["connection_state"] == "authorization_required"

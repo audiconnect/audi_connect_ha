@@ -194,10 +194,14 @@ class StatusEngine:
             result = "session_refresh_pending"
         elif retry and retry > datetime.now(UTC):
             result = "rate_limited"
-        elif self._data_act_processing_failed or "unavailable" in deliveries:
+        elif self._data_act_processing_failed:
             result = "unavailable"
         elif "dataset_received" in deliveries:
             result = "dataset_received"
+        elif "no_new_dataset" in deliveries:
+            result = "no_new_dataset"
+        elif "unavailable" in deliveries:
+            result = "unavailable"
         elif set(deliveries) == {"vehicle_access_denied"}:
             result = "vehicle_access_denied"
         elif "subscription_unavailable" in deliveries:
