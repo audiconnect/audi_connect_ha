@@ -130,7 +130,8 @@ class DataActClient:
                 "portal_file_created": marker[0].isoformat(),
                 "newer_empty_portal_files": (
                     self._empty_after[vin][1]
-                    if vin in self._empty_after and self._empty_after[vin][0] == marker
+                    if vin in self._empty_after
+                    and self._empty_after[vin][0] == marker[:2]
                     else None
                 ),
             }
@@ -328,7 +329,8 @@ class DataActClient:
                     empty.add((delivered, name))
                 else:
                     content.append((delivered, name))
-        previous = self._last_file.get(vin)
+        acknowledged = self._last_file.get(vin)
+        previous = acknowledged[:2] if acknowledged is not None else None
         newest = max(content, default=None)
         reference = max(
             (marker for marker in (previous, newest) if marker is not None),
@@ -346,7 +348,9 @@ class DataActClient:
             return None
         delivered, name = newest
         if previous is not None and (delivered, name) <= previous:
-            self.delivery_states[vin] = "no_new_dataset"
+            self.delivery_states[vin] = (
+                "no_new_dataset" if acknowledged[2] else "empty_dataset"
+            )
             return None
         raw = await self._get(
             path + "download",
@@ -354,11 +358,10 @@ class DataActClient:
             headers={"filename": name, "type": "partial"},
         )
         payload = await asyncio.to_thread(decode_dataset, raw, vin)
-        self.delivery_states[vin] = (
-            "dataset_received" if payload["Data"] else "empty_dataset"
-        )
-        return payload, delivered.isoformat(), (delivered, name)
+        has_data = bool(payload["Data"])
+        self.delivery_states[vin] = "dataset_received" if has_data else "empty_dataset"
+        return payload, delivered.isoformat(), (delivered, name, has_data)
 
     def acknowledge(self, vin, marker):
-        """Advance deduplication only after the existing Status owner commits."""
+        """Acknowledge the file and whether it contained data after Status commits."""
         self._last_file[vin.upper()] = marker
