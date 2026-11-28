@@ -83,7 +83,7 @@
     {
       "path": "custom_components/audiconnect/config_flow.py",
       "upstream_blob": "a53844c689bbca85f11f05c1f9a1727b0d828e54",
-      "development_blob": "438f14e7ee72096b08ec2c83874ce7a27576678d"
+      "development_blob": "ef442ff9d9fabf963597f8ee762ce9330db9a937"
     },
     {
       "path": "custom_components/audiconnect/const.py",
@@ -138,7 +138,7 @@
     {
       "path": "custom_components/audiconnect/strings.json",
       "upstream_blob": "ee7cade4b7e3141848bb82a0ce70df5a40437801",
-      "development_blob": "307ba49bb5e653c5f88972f09d5d2f5815820e64"
+      "development_blob": "14188360366c1c985926902793a53a14af80e0fa"
     },
     {
       "path": "custom_components/audiconnect/switch.py",
@@ -148,42 +148,42 @@
     {
       "path": "custom_components/audiconnect/translations/de.json",
       "upstream_blob": "5966797c9b391cb63a5304d095c6b7ae45148726",
-      "development_blob": "129f25e834ad6a92aa3213031ef0747f119c1597"
+      "development_blob": "c16dc6e00fea0768d17b78bb36386daeec76bbd2"
     },
     {
       "path": "custom_components/audiconnect/translations/en.json",
       "upstream_blob": "ee7cade4b7e3141848bb82a0ce70df5a40437801",
-      "development_blob": "307ba49bb5e653c5f88972f09d5d2f5815820e64"
+      "development_blob": "14188360366c1c985926902793a53a14af80e0fa"
     },
     {
       "path": "custom_components/audiconnect/translations/fi.json",
       "upstream_blob": "0f00aa81042896876b674fd96993b3a000e363f2",
-      "development_blob": "b8980756ba6e08a91b19bd372211262425828fe4"
+      "development_blob": "775b32556a49d55955e0078d67cf83b9741b96f4"
     },
     {
       "path": "custom_components/audiconnect/translations/fr.json",
       "upstream_blob": "0a282e073671f34cea7d2002c5865b2a585a4855",
-      "development_blob": "354129cbea2ba4d6b1d544046ef153e26f2ba445"
+      "development_blob": "0614c0014d446ed01df81625b72dae6c4ce320f8"
     },
     {
       "path": "custom_components/audiconnect/translations/nb.json",
       "upstream_blob": "256310fba66f9a08a97b26d09ba1ab4c93f7035c",
-      "development_blob": "bb9ac107918b6e10da3f732f65a81bf37a7de7ed"
+      "development_blob": "085c7947e8036fb764f390b475c19f5d5081c4c0"
     },
     {
       "path": "custom_components/audiconnect/translations/nl.json",
       "upstream_blob": "125b1002d7779c52500131af5d1e1e80ced6a7f4",
-      "development_blob": "87e2aa682dd8a5dff7a8f6fc422793d035bb2b48"
+      "development_blob": "e627689de038cd182f7a0f6a483f49bba620fc79"
     },
     {
       "path": "custom_components/audiconnect/translations/pt-BR.json",
       "upstream_blob": "9510edb7869e78e7bb63549c1f376a42e6e7dc88",
-      "development_blob": "65855b23cd4de8eeb9a29425b9ff4a7c8be25967"
+      "development_blob": "2ed36b9e619b7edcf2bd63b6f14405c47bc4e711"
     },
     {
       "path": "custom_components/audiconnect/translations/pt.json",
       "upstream_blob": "dab4b036fa9ab2a4eed88e0a4f1ca75d2f56732b",
-      "development_blob": "95ac8dcea948df918610ecd980cda6a6ad8f0eda"
+      "development_blob": "5beb981e222d1b31f5f0b8a913b465e1791c7485"
     }
   ]
 }

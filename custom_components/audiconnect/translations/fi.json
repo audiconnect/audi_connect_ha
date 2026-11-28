@@ -198,7 +198,7 @@
       },
       "myaudi_credentials": {
         "title": "Yhdistä myAudi",
-        "description": "Vahvista Audi ID -kirjautuminen ja vastaava ajoneuvo. Belgian hollanninkielinen portaali. Tunnistetiedot tallennetaan Home Assistantiin.",
+        "description": "Vahvista Audi ID -kirjautuminen ja vastaava ajoneuvo. Belgian hollanninkielinen portaali. Tunnistetiedot tallennetaan Home Assistantiin.\n\n{failure}",
         "data": {
           "email": "Audi ID -sähköposti",
           "password": "Salasana"

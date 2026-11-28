@@ -269,7 +269,7 @@
       },
       "myaudi_credentials": {
         "title": "Connect myAudi",
-        "description": "Verify normal Audi ID website sign-in and a matching native vehicle. Belgian Dutch portal. Optional credentials are stored in Home Assistant.",
+        "description": "Verify normal Audi ID website sign-in and a matching native vehicle. Belgian Dutch portal. Optional credentials are stored in Home Assistant.\n\n{failure}",
         "data": {
           "email": "Audi ID email",
           "password": "Password"

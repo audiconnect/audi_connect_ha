@@ -143,6 +143,7 @@ class V3Auth:
                 )
 
         self.myaudi_client = None
+        self.myaudi_connection_failure = None
         self._myaudi_session = None
         options = getattr(entry, "options", {})
         if (

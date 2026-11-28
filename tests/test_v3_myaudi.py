@@ -228,6 +228,10 @@ async def test_portal_normal_login_uses_provider_forms_and_csrf():
     assert password_posts[0][1] == "identity.vwgroup.io"
     assert calls[-2][3]["headers"]["x-csrf-token"] == "synthetic-session-csrf"
     assert calls[-1][3]["headers"]["x-csrf-token"] == "synthetic-session-csrf"
+    assert calls[0][3]["headers"]["Accept"].startswith("text/html")
+    assert calls[0][3]["headers"]["Accept-Language"].startswith("nl-BE")
+    assert calls[-1][3]["headers"]["Accept-Language"] == "nl-BE"
+    assert all("Sec-Fetch-Site" not in call[3]["headers"] for call in calls)
 
 
 def test_dossier_preserves_observed_capability_status_lists():
@@ -249,3 +253,40 @@ def test_dossier_preserves_observed_capability_status_lists():
         "2026-11-28T00:00:00+00:00",
     )
     assert [item["status"] for item in result["services"]] == [[0, 1], [], None]
+
+
+@pytest.mark.asyncio
+async def test_connect_failure_preserves_safe_stage_without_exception_data():
+    portal = MyAudiPortal(None, "test@example.invalid", "synthetic")
+    portal._ensure_session = AsyncMock(side_effect=OSError("secret response detail"))
+    with pytest.raises(MyAudiUnavailable) as caught:
+        await portal.connect([VIN])
+    assert caught.value.diagnostic == "not_started / network_error"
+    assert "secret" not in str(caught.value)
+
+
+@pytest.mark.asyncio
+async def test_connect_reports_no_matching_vehicle_separately():
+    portal = MyAudiPortal(None, "test@example.invalid", "synthetic")
+    portal._ensure_session = AsyncMock()
+    portal._inventory = AsyncMock(return_value={OTHER: row(OTHER, OTHER)})
+    with pytest.raises(MyAudiUnavailable) as caught:
+        await portal.connect([VIN])
+    assert caught.value.diagnostic == "vehicle_match / no_matching_vehicle"
+
+
+def test_connection_failure_evidence_excludes_untrusted_details():
+    from custom_components.audiconnect.v3.myaudi import connection_failure_evidence
+
+    assert connection_failure_evidence(
+        "password_submit / http_rejected / HTTP 403"
+    ) == {
+        "stage": "password_submit",
+        "reason": "http_rejected",
+        "http_status": 403,
+    }
+    assert connection_failure_evidence("secret URL / secret response") == {
+        "stage": "connection",
+        "reason": "unavailable",
+        "http_status": None,
+    }

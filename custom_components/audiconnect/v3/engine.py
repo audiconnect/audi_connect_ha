@@ -1908,6 +1908,15 @@ class V3Engine:
             "privacy_scope": "allowlisted_technical_telemetry_no_response_previews",
             "polling_owner": "independent_v3_discovery_engine",
             "data_act_polling": self.status.data_act_poll_status(),
+            "myaudi": {
+                "configured": bool(
+                    getattr(self.entry, "options", {}).get("v3_myaudi_enabled")
+                ),
+                "last_connect_failure": getattr(
+                    self.auth, "myaudi_connection_failure", None
+                ),
+                "evidence_scope": "current_runtime_options_flow",
+            },
             "requests": self.transport.request_count,
             "requests_scope": "current_transport_runtime",
             "native_request_budget": self.transport.quota.diagnostics()

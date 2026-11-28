@@ -1301,12 +1301,15 @@ class OptionsFlowHandler(OptionsFlow):
             else []
         )
         if not vins:
-            raise MyAudiUnavailable("No native vehicle available")
+            raise MyAudiUnavailable(
+                "No native vehicle available",
+                diagnostic="vehicle_match / no_native_vehicle",
+            )
         async with ClientSession(cookie_jar=CookieJar()) as session:
             await MyAudiPortal(session, email, password).connect(vins)
 
     async def async_step_myaudi_credentials(self, user_input=None) -> ConfigFlowResult:
-        from .v3.myaudi import MyAudiUnavailable
+        from .v3.myaudi import MyAudiUnavailable, connection_failure_evidence
 
         if not self._is_v3():
             return await self.async_step_init()
@@ -1315,6 +1318,7 @@ class OptionsFlowHandler(OptionsFlow):
             CONF_USERNAME, ""
         )
         errors = {}
+        failure = ""
         if user_input is not None:
             email = user_input.get("email", "").strip()
             password = user_input.get("password", "")
@@ -1323,9 +1327,20 @@ class OptionsFlowHandler(OptionsFlow):
             else:
                 try:
                     await self._validate_myaudi_credentials(email, password)
-                except MyAudiUnavailable:
+                except MyAudiUnavailable as err:
                     errors["base"] = "myaudi_unavailable"
+                    evidence = connection_failure_evidence(err.diagnostic)
+                    failure = f"{evidence['stage']} / {evidence['reason']}"
+                    if evidence["http_status"] is not None:
+                        failure += f" / HTTP {evidence['http_status']}"
+                    engine = self._discovery_engine()
+                    if engine is not None:
+                        engine.auth.myaudi_connection_failure = evidence
+                    _LOGGER.warning("myAudi connection failed: %s", failure)
                 else:
+                    engine = self._discovery_engine()
+                    if engine is not None:
+                        engine.auth.myaudi_connection_failure = None
                     options.update(
                         v3_myaudi_enabled=True,
                         v3_myaudi_email=email,
@@ -1334,6 +1349,7 @@ class OptionsFlowHandler(OptionsFlow):
                     return self.async_create_entry(title="", data=options)
         return self.async_show_form(
             step_id="myaudi_credentials",
+            description_placeholders={"failure": failure},
             data_schema=vol.Schema(
                 {
                     vol.Required("email", default=email): TextSelector(),
