@@ -144,6 +144,11 @@ def merge_snapshots(*groups):
             )
             if row is None:
                 continue
+            if (
+                key in ("longterm_current", "longterm_reset")
+                and row.get("tripType") == "shortTerm"
+            ):
+                continue
             old = result.get(key)
             if old is None or _timestamp(row["timestamp"]) > _timestamp(
                 old["timestamp"]

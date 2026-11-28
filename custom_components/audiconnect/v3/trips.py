@@ -166,7 +166,7 @@ def describe_cariad_trip_schema(payload: Any) -> dict[str, Any]:
 
 
 def normalize_cariad_trip(
-    payload: Any, *, final_units: bool = False
+    payload: Any, *, final_units: bool = False, operation: str | None = None
 ) -> tuple[dict[str, Any] | None, str]:
     """Return legacy-compatible values only when timestamp and units are valid.
 
@@ -185,6 +185,16 @@ def normalize_cariad_trip(
     if not valid:
         return None, "no_supported_timestamp_or_trip_schema"
     stamp, item = max(valid, key=lambda x: x[0])
+    if operation is not None:
+        scope = CARIAD_TRIP_OPERATIONS.get(operation)
+        if scope is None:
+            return None, "unknown_trip_operation"
+        expected = (
+            ("longTerm",) if scope == "longterm_current" else ("shortTerm", "shortterm")
+        )
+        if item.get("tripType") not in (None, *expected):
+            return None, "trip_scope_mismatch"
+        final_units = scope == "last_trip"
     return _normalize_record(stamp, item, final_units=final_units)
 
 
@@ -414,7 +424,7 @@ def observe_cariad_trip(vehicle, operation, payload):
     # Historical recovery is independent of whether the newest snapshot is
     # valid. An incomplete latest row must not discard valid completed trips
     # or promote an older row as the current snapshot.
-    trip, _ = normalize_cariad_trip(payload, final_units=final_units)
+    trip, _ = normalize_cariad_trip(payload, operation=operation)
     if trip is None:
         return False
     previous = _timestamp(vehicle.trips.get(key, {}).get("timestamp"))

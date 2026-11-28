@@ -469,11 +469,7 @@ class StatusEngine:
                 from .trips import normalize_cariad_trip
 
                 complete &= (
-                    normalize_cariad_trip(
-                        reply.data,
-                        final_units=ident == "cariad.mobility.status.lastTrip",
-                    )[0]
-                    is not None
+                    normalize_cariad_trip(reply.data, operation=ident)[0] is not None
                 )
         else:
             if complete and all(car.trips.get(scope) for scope in expected):

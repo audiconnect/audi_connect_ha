@@ -566,3 +566,74 @@ def test_partial_trip_response_recovers_history_without_promoting_old_snapshot(
     history = list(car.trip_history)
     assert not observe_cariad_trip(car, operation, payload)
     assert car.trip_history == history
+
+
+@pytest.mark.parametrize(
+    ("operation", "scope", "wrong_type"),
+    [
+        ("shortTerm", "shortterm_current", "longTerm"),
+        ("lastTrip", "last_trip", "longTerm"),
+        ("longTerm", "longterm_current", "shortTerm"),
+    ],
+)
+def test_explicit_wrong_trip_scope_is_not_a_success(operation, scope, wrong_type):
+    from custom_components.audiconnect.v3.trips import observe_cariad_trip
+    from custom_components.audiconnect.v3.vehicle import V3Vehicle
+
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    op = "cariad.mobility.status." + operation
+    row = {"tripEndTimestamp": "2026-11-28T11:00:00Z", "mileage_km": 35}
+    assert observe_cariad_trip(car, op, row)
+    before = dict(car.trips[scope])
+    wrong = {
+        **row,
+        "tripEndTimestamp": "2026-11-28T12:00:00Z",
+        "tripType": wrong_type,
+        "mileage_km": 999,
+    }
+    assert normalize_cariad_trip(wrong, operation=op) == (None, "trip_scope_mismatch")
+    assert not observe_cariad_trip(car, op, wrong)
+    assert car.trips[scope] == before
+    assert all(trip["mileage"] != 999 for trip in car.trip_history)
+
+
+def test_wrong_scope_with_cached_trips_retains_incomplete_poll_cadence(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3 import status_engine as status_module
+    from custom_components.audiconnect.v3.development_profiles import DevelopmentProfile
+    from custom_components.audiconnect.v3.registry import CapabilityRegistry
+    from custom_components.audiconnect.v3.runtime import catalog_path
+    from custom_components.audiconnect.v3.trips import observe_cariad_trip
+    from custom_components.audiconnect.v3.vehicle import V3Vehicle
+
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    now = datetime(2026, 11, 28, 12, tzinfo=UTC)
+    row = {"tripEndTimestamp": now.isoformat(), "mileage_km": 35}
+    assert observe_cariad_trip(car, "cariad.mobility.status.lastTrip", row)
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+    profile = DevelopmentProfile(registry, car.context)
+    regular = NS(status=200, observed_at=now, data=row)
+    wrong = NS(
+        status=200,
+        observed_at=now,
+        data={**row, "tripType": "longTerm", "mileage_km": 999},
+    )
+    transport = NS(request=AsyncMock(side_effect=[regular, regular, wrong, regular]))
+
+    def request(car, ident):
+        op = registry.operations[ident]
+        return op["family"], op["method"], op["path"].format(VIN=car.vin), None
+
+    engine = NS(
+        transport=transport,
+        profiles={VIN.lower(): profile},
+        _operation_request=request,
+        _api_record=lambda *args: None,
+    )
+    monkeypatch.setattr(status_module.time, "time", lambda: now.timestamp())
+    asyncio.run(status_module.StatusEngine._poll_trips(engine, car))
+    assert profile.trip_poll_due_at == now.timestamp() + 900
+    assert transport.request.await_count == 4
+    assert car.trips["last_trip"]["mileage"] == 35
