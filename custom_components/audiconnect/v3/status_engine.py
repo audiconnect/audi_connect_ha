@@ -374,15 +374,6 @@ class StatusEngine:
         due = profile.trip_poll_due_at
         # Retry missing scopes at the ordinary poll cadence, not a 3-hour
         # penalty after a quota/transport/partial-response failure.
-        expected = (
-            [
-                scope
-                for op, scope in CARIAD_TRIP_OPERATIONS.items()
-                if not read_excluded(profile, op)
-            ]
-            if car.context.auth != "legacy"
-            else ["shortterm_current", "longterm_current"]
-        )
         # A future deadline beyond the maximum cadence is invalid (for
         # example after a backward clock correction); do not defer forever.
         if due is not None and now < due <= now + 10800:
@@ -406,9 +397,13 @@ class StatusEngine:
                     ),
                 }
             )
-            for kind in ("shortTerm", "longTerm"):
-                if read_excluded(profile, "mbb.trip." + kind):
-                    continue
+            kinds = [
+                kind
+                for kind in ("shortTerm", "longTerm")
+                if not read_excluded(profile, "mbb.trip." + kind)
+            ]
+            expected = [kind.lower() + "_current" for kind in kinds]
+            for kind in kinds:
                 try:
                     reply = await self.transport.request(
                         "mbb",
@@ -447,9 +442,20 @@ class StatusEngine:
             if "mobility" in profile.registry.capabilities
             else ()
         )
-        for ident in (*CARIAD_TRIP_OPERATIONS, "cariad.mobility.status.tripStatistics"):
-            if ident not in available or read_excluded(profile, ident):
-                continue
+        operations = [
+            ident
+            for ident in (
+                *CARIAD_TRIP_OPERATIONS,
+                "cariad.mobility.status.tripStatistics",
+            )
+            if ident in available and not read_excluded(profile, ident)
+        ]
+        expected = [
+            CARIAD_TRIP_OPERATIONS[ident]
+            for ident in operations
+            if ident in CARIAD_TRIP_OPERATIONS
+        ]
+        for ident in operations:
             family, method, path, _ = self._operation_request(car, ident)
             try:
                 reply = await self.transport.request(family, method, path)

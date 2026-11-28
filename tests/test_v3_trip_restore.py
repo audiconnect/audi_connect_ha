@@ -637,3 +637,56 @@ def test_wrong_scope_with_cached_trips_retains_incomplete_poll_cadence(monkeypat
     assert profile.trip_poll_due_at == now.timestamp() + 900
     assert transport.request.await_count == 4
     assert car.trips["last_trip"]["mileage"] == 35
+
+
+@pytest.mark.parametrize(
+    ("status", "delay"),
+    [(200, 10800), (503, 900)],
+)
+def test_legacy_trip_cycle_uses_only_supported_routes(monkeypatch, status, delay):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3 import status_engine as status_module
+    from custom_components.audiconnect.v3.development_profiles import DevelopmentProfile
+    from custom_components.audiconnect.v3.read_discovery import record_standalone_read
+    from custom_components.audiconnect.v3.registry import CapabilityRegistry
+    from custom_components.audiconnect.v3.runtime import catalog_path
+    from custom_components.audiconnect.v3.vehicle import V3Vehicle
+
+    car = V3Vehicle(VIN, "Audi", "A4", "a4", "DE", auth_family="legacy")
+    now = datetime(2026, 11, 28, 12, tzinfo=UTC)
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+    profile = DevelopmentProfile(registry, car.context)
+    record_standalone_read(profile, "mbb.trip.longTerm", 405)
+    assert "mbb.trip.longTerm" in profile.unsupported_reads
+    row = {
+        "timestamp": now.isoformat(),
+        "startMileage": 100,
+        "overallMileage": 135,
+        "mileage": 35,
+    }
+    transport = NS(
+        request=AsyncMock(
+            return_value=NS(
+                status=status,
+                observed_at=now,
+                data={"tripDataList": {"tripData": [row]}},
+            )
+        )
+    )
+    engine = NS(
+        transport=transport,
+        profiles={VIN.lower(): profile},
+        _api_record=lambda *args: None,
+    )
+    monkeypatch.setattr(status_module.time, "time", lambda: now.timestamp())
+    asyncio.run(status_module.StatusEngine._poll_trips(engine, car))
+    assert profile.trip_poll_due_at == now.timestamp() + delay
+    assert transport.request.await_count == 1
+    assert "/shortTerm?" in transport.request.call_args.args[2]
+    assert "longterm_current" not in car.trips
+    if status == 200:
+        assert car.trips["shortterm_current"]["mileage"] == 35
+    asyncio.run(status_module.StatusEngine._poll_trips(engine, car))
+    assert transport.request.await_count == 1
