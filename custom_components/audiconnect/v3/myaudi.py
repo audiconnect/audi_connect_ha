@@ -10,8 +10,9 @@ from urllib.parse import urlencode, urljoin, urlsplit
 from aiohttp import ClientError
 from yarl import URL
 
+from .data_act import DataActAuthorizationRequired, DataActUnavailable
 from .data_act_auth import _form
-from .quota import RateLimit
+from .quota import QuotaUnavailable, RateLimit
 from .transport import read_bounded_body
 from .vehicle import graphql_vehicle_metadata
 
@@ -37,6 +38,60 @@ INVENTORY = """query GET_USER_VEHICLES_ORDERED_BY($orderBy: VehicleSortOrder!) {
 
 class MyAudiUnavailable(RuntimeError):
     """The independent website source could not be read."""
+
+    def __init__(self, message, *, diagnostic=None):
+        super().__init__(message)
+        self.diagnostic = diagnostic
+
+
+_DIAGNOSTIC_STAGES = {
+    "not_started",
+    "connection",
+    "start_login",
+    "identity_redirect",
+    "website_callback",
+    "identifier_form",
+    "identifier_submit",
+    "password_form",
+    "password_submit",
+    "csrf_session",
+    "session_check",
+    "graphql_inventory",
+    "vehicle_match",
+}
+_DIAGNOSTIC_REASONS = {
+    "unavailable",
+    "unexpected_redirect",
+    "unexpected_credential_destination",
+    "missing_redirect",
+    "http_rejected",
+    "redirect_limit",
+    "interactive_sign_in_required",
+    "missing_csrf_cookie",
+    "session_not_authenticated",
+    "no_matching_vehicle",
+    "no_native_vehicle",
+    "invalid_response",
+    "invalid_login_form",
+    "rate_limited",
+    "timeout",
+    "network_error",
+}
+
+
+def connection_failure_evidence(detail):
+    """Convert only locally defined failure labels to exportable evidence."""
+    parts = detail.split(" / ") if isinstance(detail, str) else []
+    stage, reason, status = "connection", "unavailable", None
+    if (
+        len(parts) in (2, 3)
+        and parts[0] in _DIAGNOSTIC_STAGES
+        and parts[1] in _DIAGNOSTIC_REASONS
+    ):
+        stage, reason = parts[:2]
+        if len(parts) == 3 and parts[2] in {f"HTTP {n}" for n in range(100, 600)}:
+            status = int(parts[2][5:])
+    return {"stage": stage, "reason": reason, "http_status": status}
 
 
 def login_destination(url):
@@ -102,10 +157,34 @@ class MyAudiPortal:
         self.quota = RateLimit()
         self.lock = asyncio.Lock()
         self.connected = False
+        self._stage = "not_started"
+        self._http_status = None
+
+    def _begin(self, stage):
+        self._stage = stage
+        self._http_status = None
+
+    def _failure(self, reason):
+        """Only locally defined stages/reasons and an HTTP status; no URL or body."""
+        detail = f"{self._stage} / {reason}"
+        if self._http_status is not None:
+            detail += f" / HTTP {self._http_status}"
+        return MyAudiUnavailable(
+            "myAudi connection could not be verified", diagnostic=detail
+        )
 
     async def _login_request(self, method, url, data=None, referer=None):
         for _ in range(24):
-            parsed = login_destination(url)
+            try:
+                parsed = login_destination(url)
+            except (MyAudiUnavailable, ValueError):
+                raise self._failure("unexpected_redirect") from None
+            if parsed.hostname == IDENTITY_HOST and parsed.path.startswith("/oidc/"):
+                self._begin("identity_redirect")
+            elif parsed.hostname != IDENTITY_HOST and parsed.path != PREFIX + "/login":
+                self._begin("website_callback")
+            else:
+                self._http_status = None
             if method == "POST" and (
                 parsed.hostname != IDENTITY_HOST
                 or not parsed.path.endswith(
@@ -113,8 +192,12 @@ class MyAudiPortal:
                 )
                 or not parsed.path.startswith("/signin-service/v1/")
             ):
-                raise MyAudiUnavailable("Unexpected myAudi credential destination")
-            headers = {}
+                raise self._failure("unexpected_credential_destination")
+            # Standard HTTP content negotiation, not a browser identity claim.
+            headers = {
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "nl-BE,nl;q=0.9,en;q=0.8",
+            }
             if method == "POST":
                 headers["Origin"] = "https://" + IDENTITY_HOST
                 if referer:
@@ -123,6 +206,7 @@ class MyAudiPortal:
             async with self.session.request(
                 method, url, data=data, headers=headers, allow_redirects=False
             ) as response:
+                self._http_status = response.status
                 self.quota.observe(
                     response.status,
                     response.headers,
@@ -132,7 +216,7 @@ class MyAudiPortal:
                 if response.status in (301, 302, 303):
                     location = response.headers.get("Location")
                     if not location:
-                        raise MyAudiUnavailable("Invalid myAudi redirect")
+                        raise self._failure("missing_redirect")
                     url, method, data, referer = (
                         urljoin(url, location),
                         "GET",
@@ -141,10 +225,10 @@ class MyAudiPortal:
                     )
                     continue
                 if response.status != 200:
-                    raise MyAudiUnavailable("myAudi sign-in rejected or unavailable")
+                    raise self._failure("http_rejected")
                 raw = await read_bounded_body(response, 2_000_000)
                 return url, raw.decode("utf-8", errors="replace")
-        raise MyAudiUnavailable("myAudi redirect limit")
+        raise self._failure("redirect_limit")
 
     def _csrf(self):
         cookie = self.session.cookie_jar.filter_cookies(URL(ORIGIN + PROXY)).get(
@@ -153,23 +237,30 @@ class MyAudiPortal:
         return cookie.value if cookie and cookie.value else None
 
     async def _authenticated(self):
+        self._begin("session_check")
         csrf = self._csrf()
         if not csrf:
             return False
         self.quota.authorize(datetime.now(UTC))
         async with self.session.get(
             ORIGIN + PREFIX + "/myaudi/authenticated",
-            headers={"x-csrf-token": csrf},
+            headers={
+                "x-csrf-token": csrf,
+                "Accept": "*/*",
+                "Accept-Language": "nl-BE",
+            },
             allow_redirects=False,
         ) as response:
+            self._http_status = response.status
             self.quota.observe(response.status, response.headers, datetime.now(UTC))
             if response.status == 200:
                 return bool(self._csrf())
             if response.status in (401, 403):
                 return False
-            raise MyAudiUnavailable("myAudi session check unavailable")
+            raise self._failure("http_rejected")
 
     async def _login(self):
+        self._begin("start_login")
         self.session.cookie_jar.clear()
         query = urlencode(
             {
@@ -182,14 +273,23 @@ class MyAudiPortal:
         url, html = await self._login_request(
             "GET", ORIGIN + PREFIX + "/login?" + query
         )
+        self._begin("identifier_form")
         target, fields = _form(html, url, "identifier")
         fields["email"] = self.email
+        self._begin("identifier_submit")
         url, html = await self._login_request("POST", target, fields, url)
+        self._begin("password_form")
         target, fields = _form(html, url, "authenticate")
         fields.update(email=self.email, password=self.password)
+        self._begin("password_submit")
         url, _ = await self._login_request("POST", target, fields, url)
-        if urlsplit(url).path != OVERVIEW or not await self._authenticated():
-            raise MyAudiUnavailable("myAudi interactive sign-in required")
+        if urlsplit(url).path != OVERVIEW:
+            raise self._failure("interactive_sign_in_required")
+        self._begin("csrf_session")
+        if not self._csrf():
+            raise self._failure("missing_csrf_cookie")
+        if not await self._authenticated():
+            raise self._failure("session_not_authenticated")
         self.connected = True
 
     async def _ensure_session(self):
@@ -202,7 +302,11 @@ class MyAudiPortal:
         csrf = self._csrf()
         if not csrf:
             raise MyAudiUnavailable("myAudi session unavailable")
-        headers = {"x-csrf-token": csrf, "Accept": "application/json"}
+        headers = {
+            "x-csrf-token": csrf,
+            "Accept": "application/json",
+            "Accept-Language": "nl-BE",
+        }
         if body is not None:
             headers["Origin"] = ORIGIN
         self.quota.authorize(datetime.now(UTC))
@@ -214,11 +318,12 @@ class MyAudiPortal:
             headers=headers,
             allow_redirects=False,
         ) as response:
+            self._http_status = response.status
             self.quota.observe(response.status, response.headers, datetime.now(UTC))
             if response.status != 200:
                 if response.status in (401, 403):
                     self.connected = False
-                raise MyAudiUnavailable("myAudi read rejected or unavailable")
+                raise self._failure("http_rejected")
             return json.loads(await read_bounded_body(response, 2_000_000))
 
     async def _inventory(self):
@@ -240,13 +345,27 @@ class MyAudiPortal:
             try:
                 async with asyncio.timeout(60):
                     await self._ensure_session()
+                    self._begin("graphql_inventory")
                     rows = await self._inventory()
+                    self._begin("vehicle_match")
                     if not set(rows).intersection(v.upper() for v in native_vins):
-                        raise MyAudiUnavailable("No matching native vehicle")
-            except (ClientError, OSError, TimeoutError, ValueError, RuntimeError):
-                raise MyAudiUnavailable(
-                    "myAudi connection could not be verified"
-                ) from None
+                        raise self._failure("no_matching_vehicle")
+            except MyAudiUnavailable as err:
+                if err.diagnostic:
+                    raise
+                raise self._failure("invalid_response") from None
+            except DataActAuthorizationRequired:
+                raise self._failure("interactive_sign_in_required") from None
+            except DataActUnavailable:
+                raise self._failure("invalid_login_form") from None
+            except QuotaUnavailable:
+                raise self._failure("rate_limited") from None
+            except TimeoutError:
+                raise self._failure("timeout") from None
+            except (ClientError, OSError):
+                raise self._failure("network_error") from None
+            except (ValueError, RuntimeError):
+                raise self._failure("invalid_response") from None
 
     async def dossier(self, vin):
         """Read fixed routes only after fresh selected VIN membership."""

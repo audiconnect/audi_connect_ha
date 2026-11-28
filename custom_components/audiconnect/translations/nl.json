@@ -220,7 +220,7 @@
       },
       "myaudi_credentials": {
         "title": "myAudi verbinden",
-        "description": "Verifieer de normale Audi ID-login en een overeenkomend voertuig. Belgisch Nederlandstalig portaal. De optionele gegevens worden lokaal in Home Assistant bewaard.",
+        "description": "Verifieer de normale Audi ID-login en een overeenkomend voertuig. Belgisch Nederlandstalig portaal. De optionele gegevens worden lokaal in Home Assistant bewaard.\n\n{failure}",
         "data": {
           "email": "Audi ID e-mailadres",
           "password": "Wachtwoord"

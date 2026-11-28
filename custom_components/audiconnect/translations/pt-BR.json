@@ -198,7 +198,7 @@
       },
       "myaudi_credentials": {
         "title": "Conectar myAudi",
-        "description": "Verifique o login Audi ID e um veículo correspondente. Portal belga em neerlandês. As credenciais são armazenadas localmente no Home Assistant.",
+        "description": "Verifique o login Audi ID e um veículo correspondente. Portal belga em neerlandês. As credenciais são armazenadas localmente no Home Assistant.\n\n{failure}",
         "data": {
           "email": "E-mail Audi ID",
           "password": "Senha"

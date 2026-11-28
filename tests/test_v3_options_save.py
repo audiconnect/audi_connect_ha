@@ -630,20 +630,34 @@ async def test_myaudi_options_validate_before_save_and_disconnect_independently(
             async_get_known_entry=lambda _id: flow._test_entry
         )
     )
+    auth = SimpleNamespace(myaudi_connection_failure=None)
+    flow._discovery_engine = lambda: SimpleNamespace(auth=auth)
     flow._validate_myaudi_credentials = AsyncMock(
-        side_effect=MyAudiUnavailable("rejected")
+        side_effect=MyAudiUnavailable(
+            "rejected", diagnostic="password_submit / http_rejected / HTTP 403"
+        )
     )
     assert (await flow.async_step_myaudi())["step_id"] == "myaudi"
     result = await flow.async_step_myaudi_credentials(
         {"email": "new@example.invalid", "password": "synthetic-new"}
     )
     assert result["errors"]["base"] == "myaudi_unavailable"
+    assert (
+        result["description_placeholders"]["failure"]
+        == "password_submit / http_rejected / HTTP 403"
+    )
+    assert auth.myaudi_connection_failure == {
+        "stage": "password_submit",
+        "reason": "http_rejected",
+        "http_status": 403,
+    }
     assert options["v3_myaudi_password"] == "synthetic-old"
     flow._validate_myaudi_credentials = AsyncMock()
     result = await flow.async_step_myaudi_credentials(
         {"email": "new@example.invalid", "password": "synthetic-new"}
     )
     assert result["data"]["v3_myaudi_password"] == "synthetic-new"
+    assert auth.myaudi_connection_failure is None
     result = await flow.async_step_myaudi({"action": "disconnect"})
     assert result["data"]["v3_data_act_enabled"]
     assert not any(k.startswith("v3_myaudi_") for k in result["data"])

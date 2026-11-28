@@ -239,7 +239,7 @@
       },
       "myaudi_credentials": {
         "title": "myAudi verbinden",
-        "description": "Audi ID und übereinstimmendes Fahrzeug prüfen. Belgisches niederländischsprachiges Portal. Zugangsdaten werden lokal in Home Assistant gespeichert.",
+        "description": "Audi ID und übereinstimmendes Fahrzeug prüfen. Belgisches niederländischsprachiges Portal. Zugangsdaten werden lokal in Home Assistant gespeichert.\n\n{failure}",
         "data": {
           "email": "Audi ID E-Mail",
           "password": "Passwort"

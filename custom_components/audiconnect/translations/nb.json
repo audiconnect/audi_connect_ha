@@ -198,7 +198,7 @@
       },
       "myaudi_credentials": {
         "title": "Koble til myAudi",
-        "description": "Bekreft Audi ID-innlogging og et samsvarende kjøretøy. Belgisk nederlandskspråklig portal. Påloggingsinformasjon lagres lokalt i Home Assistant.",
+        "description": "Bekreft Audi ID-innlogging og et samsvarende kjøretøy. Belgisk nederlandskspråklig portal. Påloggingsinformasjon lagres lokalt i Home Assistant.\n\n{failure}",
         "data": {
           "email": "Audi ID e-post",
           "password": "Passord"

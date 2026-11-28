@@ -206,7 +206,7 @@
       },
       "myaudi_credentials": {
         "title": "Connecter myAudi",
-        "description": "Vérifiez la connexion Audi ID et un véhicule correspondant. Portail belge néerlandophone. Les identifiants facultatifs sont enregistrés dans Home Assistant.",
+        "description": "Vérifiez la connexion Audi ID et un véhicule correspondant. Portail belge néerlandophone. Les identifiants facultatifs sont enregistrés dans Home Assistant.\n\n{failure}",
         "data": {
           "email": "E-mail Audi ID",
           "password": "Mot de passe"
