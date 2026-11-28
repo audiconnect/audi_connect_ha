@@ -511,3 +511,58 @@ def test_older_last_trip_uses_same_units_for_poll_completion(monkeypatch, value,
     assert car.trips["last_trip"]["averageElectricEngineConsumption"] is None
     asyncio.run(status_module.StatusEngine._poll_trips(engine, car))
     assert transport.request.await_count == 4
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["cariad.mobility.status.shortTerm", "cariad.mobility.status.lastTrip"],
+)
+@pytest.mark.parametrize("has_snapshot", [False, True])
+def test_partial_trip_response_recovers_history_without_promoting_old_snapshot(
+    operation, has_snapshot
+):
+    from custom_components.audiconnect.v3.trips import (
+        CARIAD_TRIP_OPERATIONS,
+        observe_cariad_trip,
+    )
+    from custom_components.audiconnect.v3.vehicle import V3Vehicle
+
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    scope = CARIAD_TRIP_OPERATIONS[operation]
+    if has_snapshot:
+        assert observe_cariad_trip(
+            car,
+            operation,
+            {
+                "tripEndTimestamp": "2026-11-28T12:00:00Z",
+                "mileage_km": 35,
+            },
+        )
+    previous = dict(car.trips)
+    payload = {
+        "data": [
+            {
+                "tripEndTimestamp": "2026-11-28T10:00:00Z",
+                "mileage_km": 15,
+                "totalElectricConsumption_kwh": 4,
+                "totalFuelConsumption_L": 0,
+            },
+            {
+                "tripEndTimestamp": "2026-11-28T13:00:00Z",
+                "mileage_km": "invalid",
+            },
+        ]
+    }
+    assert not observe_cariad_trip(car, operation, payload)
+    assert car.trips == previous
+    if not has_snapshot:
+        assert scope not in car.trips
+    assert [row["mileage"] for row in car.trip_history] == (
+        [35, 15] if has_snapshot else [15]
+    )
+    recovered = car.trip_history[-1]
+    assert recovered["totalElectricConsumption"] == 4
+    assert recovered["totalFuelConsumption"] == 0
+    history = list(car.trip_history)
+    assert not observe_cariad_trip(car, operation, payload)
+    assert car.trip_history == history

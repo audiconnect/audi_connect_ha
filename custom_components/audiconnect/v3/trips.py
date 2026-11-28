@@ -401,9 +401,6 @@ def observe_cariad_trip(vehicle, operation, payload):
     # The app /shortterm/last route has confirmed final display units. Other
     # routes still need explicit units or consistent same-record totals.
     final_units = operation == "cariad.mobility.status.lastTrip"
-    trip, _ = normalize_cariad_trip(payload, final_units=final_units)
-    if trip is None:
-        return False
     key = CARIAD_TRIP_OPERATIONS[operation]
     if key in ("shortterm_current", "last_trip"):
         # Retain the normalized per-trip rows received in this session. The
@@ -414,6 +411,12 @@ def observe_cariad_trip(vehicle, operation, payload):
             getattr(vehicle, "trip_history", []),
             normalize_cariad_history(payload, final_units=final_units),
         )
+    # Historical recovery is independent of whether the newest snapshot is
+    # valid. An incomplete latest row must not discard valid completed trips
+    # or promote an older row as the current snapshot.
+    trip, _ = normalize_cariad_trip(payload, final_units=final_units)
+    if trip is None:
+        return False
     previous = _timestamp(vehicle.trips.get(key, {}).get("timestamp"))
     incoming = _timestamp(trip.get("timestamp"))
     if previous is not None and (incoming is None or incoming < previous):
