@@ -287,10 +287,21 @@ function browserJourney() {
     tab("Trips & Consumption");
     await tick();
     assert(
-      root.querySelectorAll(".trip-chart").length === 3,
-      "Distance, electric and fuel charts",
+      root.querySelectorAll(".trip-scroll tbody tr").length === 1 &&
+        root
+          .querySelector(".trip-scroll tbody tr")
+          .textContent.includes("12 km") &&
+        root
+          .querySelector(".trip-scroll tbody tr")
+          .textContent.includes("1.4 L"),
+      "One trip row with distance, electric and fuel",
     );
     assert(root.textContent.includes("0 kWh"), "Recorded zero preserved");
+    const size = root.querySelector("select[data-trip-limit]");
+    size.value = "50";
+    size.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    assert(calls.at(-1).limit === 50, "Page size applies to archive query");
     const from = root.querySelector("input[data-trip-date='start_date']");
     from.value = "2026-11-01";
     from.dispatchEvent(new Event("input", { bubbles: true }));
