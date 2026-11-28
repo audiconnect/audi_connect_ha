@@ -124,3 +124,63 @@ def test_legacy_year_provenance_is_not_invented():
     assert "year_observed_at" not in validate_identity(row, "DE")
     row["year_observed_at"] = "2026-11-13T14:00:00"
     assert "year_observed_at" not in validate_identity(row, "DE")
+
+
+def test_native_year_survives_optional_model_withdrawal_and_restore():
+    from custom_components.audiconnect.v3.data_act import IDENTITY_OPERATION
+    from custom_components.audiconnect.v3.identity_cache import (
+        validate_identity,
+        withdraw_optional_identity,
+        without_optional_identity,
+    )
+    from custom_components.audiconnect.v3.transport import INVENTORY_OPERATION
+
+    stamp = "2026-11-28T12:00:00+00:00"
+    car = V3Vehicle(
+        "WAUZZZ4M0MD123456",
+        "Audi Q8",
+        "Audi Q8",
+        "q8",
+        "DE",
+        model_year="2022",
+        model_source="eu_data_act_modelName",
+        identity_operation=IDENTITY_OPERATION,
+        identity_observed_at=stamp,
+        year_operation=INVENTORY_OPERATION,
+        year_observed_at=stamp,
+    )
+    profile = NS(manufacturer_identity=capture_identity(car))
+    profile.rebind_context = lambda context: None
+    retained = without_optional_identity(profile.manufacturer_identity)
+    assert retained["year"] == "2022"
+    assert retained["year_operation"] == INVENTORY_OPERATION
+    assert not retained["model"]
+    assert withdraw_optional_identity(car, profile)
+    assert not car.model and car.model_year == "2022"
+    assert profile.manufacturer_identity == retained == capture_identity(car)
+    restored = V3Vehicle(car.vin, "Audi vehicle", "", "", "DE")
+    apply_cached_identity(restored, validate_identity(retained, "DE", car.vin))
+    assert restored.model_year == "2022"
+    assert restored.year_operation == INVENTORY_OPERATION
+    assert restored.year_observed_at == stamp
+    assert not restored.model and not restored.identity_restored
+    assert not restored.car_type
+    assert without_optional_identity(retained) == retained
+    assert not without_optional_identity(
+        {**retained, "year_operation": IDENTITY_OPERATION}
+    )
+
+
+@pytest.mark.parametrize("operation", [None, "unknown", "graphql.vehicle.images"])
+def test_year_only_cache_requires_explicit_provenance(operation):
+    from custom_components.audiconnect.v3.identity_cache import validate_identity
+
+    assert not validate_identity(
+        {
+            "region": "DE",
+            "year": "2022",
+            "year_operation": operation,
+            "year_observed_at": "2026-11-28T12:00:00+00:00",
+        },
+        "DE",
+    )
