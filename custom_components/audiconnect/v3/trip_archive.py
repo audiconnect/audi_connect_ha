@@ -200,12 +200,32 @@ def trip_history_payload(
             "sum": math.fsum(values) if values else None,
             "reported_count": len(values),
         }
+    # Period efficiency uses matched distance and consumption records,
+    # never averages individual rates or treats missing consumption as zero.
+    efficiency = {}
+    for key in ("totalElectricConsumption", "totalFuelConsumption"):
+        matched = [
+            row
+            for row in rows
+            if row["mileage"] is not None
+            and row["mileage"] > 0
+            and row[key] is not None
+        ]
+        distance = math.fsum(row["mileage"] for row in matched)
+        efficiency[key] = {
+            "per_100_km": math.fsum(row[key] for row in matched) / distance * 100
+            if distance > 0
+            else None,
+            "distance_km": distance,
+            "reported_count": len(matched),
+        }
     return {
         "total": total,
         "offset": offset,
         "limit": limit,
         "coverage": "observed_records",
         "metrics": metrics,
+        "efficiency": efficiency,
         "start_date": start_date,
         "end_date": end_date,
         "trips": [

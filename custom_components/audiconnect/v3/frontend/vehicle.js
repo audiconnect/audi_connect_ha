@@ -2582,6 +2582,14 @@ class AudiVehiclePanel extends HTMLElement {
       ["totalFuelConsumption", "Fuel", "L"],
       ["traveltime", "Duration", "min"],
     ];
+    const averages = [
+      ["totalElectricConsumption", "Electric per 100 km", "kWh/100 km"],
+      ["totalFuelConsumption", "Fuel per 100 km", "L/100 km"],
+    ];
+    const format = (value) =>
+      Number(value).toLocaleString(this._hass?.language, {
+        maximumFractionDigits: 2,
+      });
     return (
       "<section><h2>" +
       esc(this.tr("Observed period totals")) +
@@ -2594,11 +2602,7 @@ class AudiVehiclePanel extends HTMLElement {
             "<div><small>" +
             esc(this.tr(label)) +
             "</small><strong>" +
-            esc(
-              Number(metric.sum).toLocaleString(this._hass?.language, {
-                maximumFractionDigits: 2,
-              }),
-            ) +
+            esc(format(metric.sum)) +
             " " +
             unit +
             "</strong><small>" +
@@ -2608,6 +2612,32 @@ class AudiVehiclePanel extends HTMLElement {
                 data.total +
                 " " +
                 this.tr("reported"),
+            ) +
+            "</small></div>"
+          );
+        })
+        .join("") +
+      averages
+        .map(([key, label, unit]) => {
+          const rate = data.efficiency?.[key];
+          if (rate?.per_100_km == null) return "";
+          return (
+            "<div><small>" +
+            esc(this.tr(label)) +
+            "</small><strong>" +
+            esc(format(rate.per_100_km)) +
+            " " +
+            unit +
+            "</strong><small>" +
+            esc(
+              rate.reported_count +
+                " / " +
+                data.total +
+                " " +
+                this.tr("reported") +
+                " · " +
+                format(rate.distance_km) +
+                " km",
             ) +
             "</small></div>"
           );

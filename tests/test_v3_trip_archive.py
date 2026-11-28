@@ -231,3 +231,75 @@ def test_period_archive_filters_before_pagination_and_reports_missing_coverage()
     ]:
         with pytest.raises(ValueError):
             trip_history_payload(rows, start_date=start, end_date=end)
+
+
+def test_period_efficiency_uses_matched_distance_weighted_records_before_paging():
+    from custom_components.audiconnect.v3.trip_archive import trip_history_payload
+
+    rows = normalize_cariad_history(
+        {
+            "data": [
+                _row(
+                    "2026-11-01T00:00:00Z",
+                    mileage_km=10,
+                    totalElectricConsumption_kwh=0,
+                    totalFuelConsumption_L=2,
+                ),
+                _row(
+                    "2026-11-02T00:00:00Z",
+                    mileage_km=90,
+                    totalElectricConsumption_kwh=20,
+                ),
+                _row("2026-11-03T00:00:00Z", mileage_km=50),
+                _row(
+                    "2026-11-04T00:00:00Z",
+                    mileage_km=0,
+                    totalElectricConsumption_kwh=9,
+                ),
+                _row(
+                    "2026-11-05T00:00:00Z",
+                    mileage_km=None,
+                    totalFuelConsumption_L=3,
+                ),
+                _row(
+                    "2026-11-06T00:00:00Z",
+                    mileage_km=100,
+                    totalElectricConsumption_kwh=100,
+                ),
+            ]
+        }
+    )
+    period = {"start_date": "2026-11-01", "end_date": "2026-11-06"}
+    page = trip_history_payload(rows, limit=1, **period)
+    assert page["efficiency"] == {
+        "totalElectricConsumption": {
+            "per_100_km": 20,
+            "distance_km": 100,
+            "reported_count": 2,
+        },
+        "totalFuelConsumption": {
+            "per_100_km": 20,
+            "distance_km": 10,
+            "reported_count": 1,
+        },
+    }
+    assert page["metrics"]["totalElectricConsumption"]["sum"] == 29
+    assert (
+        trip_history_payload(rows, export=True, **period)["efficiency"]
+        == page["efficiency"]
+    )
+    assert (
+        trip_history_payload(rows, offset=1, limit=1, **period)["efficiency"]
+        == page["efficiency"]
+    )
+    assert (
+        trip_history_payload(rows, end_date="2026-11-02")["efficiency"][
+            "totalElectricConsumption"
+        ]["per_100_km"]
+        == 0
+    )
+    assert trip_history_payload([], **period)["efficiency"]["totalFuelConsumption"] == {
+        "per_100_km": None,
+        "distance_km": 0,
+        "reported_count": 0,
+    }
