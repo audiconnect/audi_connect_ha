@@ -365,8 +365,21 @@ class V3Engine:
             bind_status(car, profile)
             if getattr(self.auth, "data_act_client", None) is None:
                 identity_changed |= withdraw_optional_identity(car, profile)
-            identity = capture_identity(car)
-            if identity and identity != profile.manufacturer_identity:
+            saved = profile.manufacturer_identity
+            # A partial native inventory may update the year without confirming
+            # the cached model. Persist the independent observation, not a new
+            # model observation or an invented freshness timestamp.
+            year_changed = bool(car.year_observed_at) and (
+                car.model_year,
+                car.year_operation,
+                car.year_observed_at,
+            ) != (
+                saved.get("year"),
+                saved.get("year_operation"),
+                saved.get("year_observed_at"),
+            )
+            identity = capture_identity(car, retain_model=year_changed)
+            if identity and identity != saved:
                 profile.manufacturer_identity = identity
                 identity_changed = True
         self.vehicles.update(known)

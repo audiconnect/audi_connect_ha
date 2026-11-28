@@ -184,3 +184,85 @@ def test_year_only_cache_requires_explicit_provenance(operation):
         },
         "DE",
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("already_loaded", [False, True])
+async def test_partial_native_inventory_persists_year_with_restored_model(
+    already_loaded,
+):
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3.development_profiles import DevelopmentProfile
+    from custom_components.audiconnect.v3.engine import V3Engine
+    from custom_components.audiconnect.v3.registry import CapabilityRegistry
+    from custom_components.audiconnect.v3.runtime import catalog_path
+    from custom_components.audiconnect.v3.transport import INVENTORY_OPERATION
+
+    vin = "WAUZZZ4M0MD123456"
+    key = vin.lower()
+    stamp = "2026-11-12T14:00:00+00:00"
+    original = V3Vehicle(
+        vin,
+        "Audi Q8",
+        "Audi Q8",
+        "q8",
+        "DE",
+        model_source="audi_long_name",
+        identity_operation=INVENTORY_OPERATION,
+        identity_observed_at=stamp,
+    )
+    saved = capture_identity(original)
+    catalog = CapabilityRegistry.from_json_file(catalog_path())
+
+    async def load_profiles(registry, contexts):
+        profiles = {
+            key: DevelopmentProfile(registry, context)
+            for key, context in contexts.items()
+        }
+        profiles[key].manufacturer_identity = saved.copy()
+        return profiles
+
+    storage = NS(
+        async_identity=AsyncMock(return_value=saved.copy()),
+        async_load=load_profiles,
+        async_save=AsyncMock(),
+    )
+    transport = NS(
+        discover_vehicles=AsyncMock(
+            return_value=[{"vin": vin, "vehicle": {"core": {"modelYear": 2022}}}]
+        )
+    )
+    engine = V3Engine(
+        None,
+        NS(entry_id="identity-test", data={}, options={}),
+        catalog,
+        auth=NS(country="DE", uses_auth0=True),
+        transport=transport,
+        storage=storage,
+    )
+    if already_loaded:
+        car = V3Vehicle(vin, "Audi vehicle", "", "", "DE")
+        apply_cached_identity(car, saved)
+        engine.vehicles[key] = car
+        engine.profiles.update(await load_profiles(catalog, {key: car.context}))
+    await engine.discover()
+    car = engine.vehicles[key]
+    identity = engine.profiles[key].manufacturer_identity
+    assert car.model == "Audi Q8" and car.identity_restored
+    assert car.identity_observed_at == stamp == identity["observed_at"]
+    assert car.model_year == "2022" == identity["year"]
+    assert identity["year_operation"] == INVENTORY_OPERATION
+    assert identity["year_observed_at"] == car.year_observed_at
+    assert identity["year_observed_at"] != stamp
+    storage.async_save.assert_awaited_once()
+    restored = V3Vehicle(vin, "Audi vehicle", "", "", "DE")
+    apply_cached_identity(restored, identity)
+    assert restored.model_year == "2022"
+    assert restored.identity_restored and restored.identity_observed_at == stamp
+    assert not restored.car_type
+    transport.discover_vehicles.return_value = [{"vin": vin}]
+    storage.async_save.reset_mock()
+    await engine.discover()
+    storage.async_save.assert_not_awaited()
+    assert engine.profiles[key].manufacturer_identity == identity
