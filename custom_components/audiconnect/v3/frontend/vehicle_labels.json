@@ -728,5 +728,21 @@
     "Open de officiële Audi-diensten. Selecteer je voertuig in de externe dienst; beschikbaarheid hangt af van je markt en account.",
     "Ouvrez les services Audi officiels. Sélectionnez votre véhicule dans le service externe ; la disponibilité dépend de votre marché et de votre compte.",
     "Öffnen Sie die offiziellen Audi-Dienste. Wählen Sie Ihr Fahrzeug im externen Dienst aus; die Verfügbarkeit hängt von Markt und Konto ab."
+  ],
+  "First": ["Eerste", "Première", "Erste"],
+  "Last": ["Laatste", "Dernière", "Letzte"],
+  "Page": ["Pagina", "Page", "Seite"],
+  "Rows per page": [
+    "Ritten per pagina",
+    "Trajets par page",
+    "Fahrten pro Seite"
+  ],
+  "Last 7 days": ["Afgelopen 7 dagen", "7 derniers jours", "Letzte 7 Tage"],
+  "Last 30 days": ["Afgelopen 30 dagen", "30 derniers jours", "Letzte 30 Tage"],
+  "Last 90 days": ["Afgelopen 90 dagen", "90 derniers jours", "Letzte 90 Tage"],
+  "No trips in this period": [
+    "Geen ritten in deze periode",
+    "Aucun trajet sur cette période",
+    "Keine Fahrten in diesem Zeitraum"
   ]
 }

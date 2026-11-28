@@ -191,9 +191,9 @@ test("climate has direct supported actions and native temperature configuration"
   assert.equal(calls.length, 2);
 });
 
-test("trip chart uses only actual nonnegative distances and preserves zero", () => {
+test("trip rows show nonnegative distance and preserve zero", () => {
   const { panel } = fixture();
-  const result = panel.tripChart([
+  const result = panel.tripRows([
     { timestamp: "2026-11-27T10:00:00Z", mileage: 12 },
     { timestamp: "2026-11-26T10:00:00Z", mileage: 0 },
     { timestamp: "2026-11-25T10:00:00Z", mileage: null },
@@ -504,9 +504,9 @@ test("manual language and dealer contact use official link and authorized local 
   assert.doesNotMatch(panel.serviceHTML(), /data-service-edit/);
 });
 
-test("trip chart shows independent recorded consumption values and omits missing metrics", () => {
+test("trip row combines recorded distance, electricity and fuel", () => {
   const { panel } = fixture();
-  const graph = panel.tripChart([
+  const graph = panel.tripRows([
     {
       timestamp: "2026-11-27T10:00:00Z",
       mileage: 12,
@@ -517,8 +517,9 @@ test("trip chart shows independent recorded consumption values and omits missing
   assert.match(graph, /12 km/);
   assert.match(graph, /0 kWh/);
   assert.match(graph, /1.4 L/);
+  assert.equal((graph.match(/<tr>/g) || []).length, 1);
   assert.doesNotMatch(
-    panel.tripChart([{ timestamp: "2026-11-27T10:00:00Z", mileage: 12 }]),
+    panel.tripRows([{ timestamp: "2026-11-27T10:00:00Z", mileage: 12 }]),
     /kWh/,
   );
 });
@@ -887,6 +888,10 @@ test("archive pagination back to first page uses applied period not pending edit
   await panel.trips(0, false, false, true);
   assert.equal(calls[0].start_date, "2026-11-01");
   assert.equal(calls[0].end_date, "2026-12-01");
+  panel.tripLimit = 50;
+  await panel.trips(0, false, false, true);
+  assert.equal(calls[1].limit, 50);
+  assert.equal(calls[1].start_date, "2026-11-01");
 });
 
 test("charging groups native profile and settings in the same domain without duplicate controls or requests", () => {
@@ -936,7 +941,7 @@ test("domain presentation formats recorded consumption without changing raw data
     timestamp: "2026-11-27T10:00:00Z",
     totalElectricConsumption: 4.469999999999995,
   };
-  const html = panel.tripChart([trip]);
+  const html = panel.tripRows([trip]);
   assert.match(html, /4.47 kWh/);
   assert.doesNotMatch(html, /999999/);
   assert.equal(trip.totalElectricConsumption, 4.469999999999995);
