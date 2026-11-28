@@ -468,7 +468,13 @@ class StatusEngine:
                 # An unchanged/older valid snapshot is still a successful read.
                 from .trips import normalize_cariad_trip
 
-                complete &= normalize_cariad_trip(reply.data)[0] is not None
+                complete &= (
+                    normalize_cariad_trip(
+                        reply.data,
+                        final_units=ident == "cariad.mobility.status.lastTrip",
+                    )[0]
+                    is not None
+                )
         else:
             if complete and all(car.trips.get(scope) for scope in expected):
                 profile.trip_poll_due_at = now + 10800

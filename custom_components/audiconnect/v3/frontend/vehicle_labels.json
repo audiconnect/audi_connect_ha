@@ -744,5 +744,15 @@
     "Geen ritten in deze periode",
     "Aucun trajet sur cette période",
     "Keine Fahrten in diesem Zeitraum"
+  ],
+  "Electric per 100 km": [
+    "Elektrisch per 100 km",
+    "Électricité aux 100 km",
+    "Strom pro 100 km"
+  ],
+  "Fuel per 100 km": [
+    "Brandstof per 100 km",
+    "Carburant aux 100 km",
+    "Kraftstoff pro 100 km"
   ]
 }

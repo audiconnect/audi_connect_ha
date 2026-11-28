@@ -339,7 +339,10 @@
         "97c7b448-13e7-3266-a6be-7487caf1a354": {
           "field": "charging_mode",
           "attribute": "preferredChargeMode",
-          "token": true
+          "values": {
+            "manual": "manual",
+            "timer": "timer"
+          }
         },
         "b6c6d710-53c3-3a5d-a23c-5a5141681d30": {
           "field": "led_color",

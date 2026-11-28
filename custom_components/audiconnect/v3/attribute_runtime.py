@@ -409,6 +409,44 @@ def _retain_history(selected, previous, incoming, now):
     return {**selected, "last_known": known}
 
 
+def _same_observation_value(previous, row):
+    """A timer clock anchor is not a change to the captured schedule."""
+    left, right = previous.get("value"), row.get("value")
+    if type(left) is not type(right):
+        return False
+    if left == right:
+        return True
+    if (
+        previous.get("family") != "cariad"
+        or row.get("family") != "cariad"
+        or previous.get("path") != row.get("path")
+        or row.get("path")
+        not in (
+            "chargingTimers.chargingTimersStatus.value",
+            "climatisationTimers.climatisationTimersStatus.value",
+            "climatisationTimers.activeVentilationTimersStatus.value",
+            "departureTimers.chargingTimersStatus.value",
+            "departureTimers.climatisationTimersStatus.value",
+        )
+        or not isinstance(left, dict)
+        or not isinstance(right, dict)
+    ):
+        return False
+    # Only ignore movement of an actual clock with the same local UTC offset.
+    # Missing or changed timezone evidence remains a conflict.
+    clocks = []
+    for value in (left, right):
+        clock = value.get("vehicle_time")
+        if _capture_in_utc(clock) is None:
+            return False
+        clocks.append(datetime.fromisoformat(clock.replace("Z", "+00:00")))
+    if clocks[0].utcoffset() != clocks[1].utcoffset():
+        return False
+    return {k: v for k, v in left.items() if k != "vehicle_time"} == {
+        k: v for k, v in right.items() if k != "vehicle_time"
+    }
+
+
 def _merge_observation(previous, row, now):
     """Compare vehicle time only; equal/unordered conflicts cannot pick a winner."""
     if previous is None:
@@ -455,8 +493,12 @@ def _merge_observation(previous, row, now):
         return row if old_invalid else previous
     if (
         old_invalid == new_invalid
-        and type(previous.get("value")) is type(row.get("value"))
-        and previous.get("value") == row.get("value")
+        and (
+            _same_observation_value(previous, row)
+            if incoming is not None and not old_invalid
+            else type(previous.get("value")) is type(row.get("value"))
+            and previous.get("value") == row.get("value")
+        )
         and previous.get("reason") == row.get("reason")
     ):
         return previous

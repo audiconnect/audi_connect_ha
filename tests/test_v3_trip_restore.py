@@ -447,3 +447,122 @@ def test_app_route_average_without_total_and_foreign_units():
     assert trip["averageFuelConsumption"] is None
     assert trip["averageElectricEngineConsumption"] is None
     assert trip["totalFuelConsumption"] == 1.269
+
+
+@pytest.mark.parametrize(("value", "delay"), [(21.5, 10800), ("invalid", 900)])
+def test_older_last_trip_uses_same_units_for_poll_completion(monkeypatch, value, delay):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3 import status_engine as status_module
+    from custom_components.audiconnect.v3.development_profiles import DevelopmentProfile
+    from custom_components.audiconnect.v3.registry import CapabilityRegistry
+    from custom_components.audiconnect.v3.runtime import catalog_path
+    from custom_components.audiconnect.v3.trips import observe_cariad_trip
+    from custom_components.audiconnect.v3.vehicle import V3Vehicle
+
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    now = datetime(2026, 11, 28, 12, tzinfo=UTC)
+    stamp = now.isoformat()
+    older = "2026-11-28T11:00:00Z"
+    assert observe_cariad_trip(
+        car,
+        "cariad.mobility.status.lastTrip",
+        {"tripEndTimestamp": stamp, "mileage_km": 35},
+    )
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+    profile = DevelopmentProfile(registry, car.context)
+
+    def response(data):
+        return NS(status=200, observed_at=now, data=data)
+
+    regular = response({"data": [{"tripEndTimestamp": stamp, "mileage_km": 35}]})
+    transport = NS(
+        request=AsyncMock(
+            side_effect=[
+                regular,
+                regular,
+                response(
+                    {
+                        "tripEndTimestamp": older,
+                        "averageElectricConsumption": value,
+                    }
+                ),
+                regular,
+            ]
+        ),
+    )
+
+    def request(car, ident):
+        op = registry.operations[ident]
+        return op["family"], op["method"], op["path"].format(VIN=car.vin), None
+
+    engine = NS(
+        transport=transport,
+        profiles={VIN.lower(): profile},
+        _operation_request=request,
+        _api_record=lambda *args: None,
+    )
+    monkeypatch.setattr(status_module.time, "time", lambda: now.timestamp())
+    asyncio.run(status_module.StatusEngine._poll_trips(engine, car))
+    assert profile.trip_poll_due_at == now.timestamp() + delay
+    assert transport.request.await_count == 4
+    assert car.trips["last_trip"]["mileage"] == 35
+    assert car.trips["last_trip"]["averageElectricEngineConsumption"] is None
+    asyncio.run(status_module.StatusEngine._poll_trips(engine, car))
+    assert transport.request.await_count == 4
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["cariad.mobility.status.shortTerm", "cariad.mobility.status.lastTrip"],
+)
+@pytest.mark.parametrize("has_snapshot", [False, True])
+def test_partial_trip_response_recovers_history_without_promoting_old_snapshot(
+    operation, has_snapshot
+):
+    from custom_components.audiconnect.v3.trips import (
+        CARIAD_TRIP_OPERATIONS,
+        observe_cariad_trip,
+    )
+    from custom_components.audiconnect.v3.vehicle import V3Vehicle
+
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    scope = CARIAD_TRIP_OPERATIONS[operation]
+    if has_snapshot:
+        assert observe_cariad_trip(
+            car,
+            operation,
+            {
+                "tripEndTimestamp": "2026-11-28T12:00:00Z",
+                "mileage_km": 35,
+            },
+        )
+    previous = dict(car.trips)
+    payload = {
+        "data": [
+            {
+                "tripEndTimestamp": "2026-11-28T10:00:00Z",
+                "mileage_km": 15,
+                "totalElectricConsumption_kwh": 4,
+                "totalFuelConsumption_L": 0,
+            },
+            {
+                "tripEndTimestamp": "2026-11-28T13:00:00Z",
+                "mileage_km": "invalid",
+            },
+        ]
+    }
+    assert not observe_cariad_trip(car, operation, payload)
+    assert car.trips == previous
+    if not has_snapshot:
+        assert scope not in car.trips
+    assert [row["mileage"] for row in car.trip_history] == (
+        [35, 15] if has_snapshot else [15]
+    )
+    recovered = car.trip_history[-1]
+    assert recovered["totalElectricConsumption"] == 4
+    assert recovered["totalFuelConsumption"] == 0
+    history = list(car.trip_history)
+    assert not observe_cariad_trip(car, operation, payload)
+    assert car.trip_history == history

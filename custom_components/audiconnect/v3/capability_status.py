@@ -1700,26 +1700,47 @@ def diagnostic_telemetry(vehicle, registry):
         elif ident in _DIAGNOSTIC_CHARGING_UNITS:
             unit = _DIAGNOSTIC_CHARGING_UNITS[ident]
         family = current.get("family")
+        samples = [
+            {
+                "family": source,
+                **sample(ident, row),
+                "last_known": sample(ident, row["last_known"])
+                if row.get("last_known")
+                else None,
+            }
+            for source, row in sorted(candidates.items())
+            if source in registry.families
+        ]
+        # Compare reviewed values only, at the selected vehicle capture.
+        # Different delivery times are irrelevant; never infer a sign conversion.
+        selected_sample = sample(ident, current) if current else None
+        comparable = [
+            item["value"]
+            for item in samples
+            if selected_sample
+            and selected_sample["age_minutes"] is not None
+            and item["captured"] == selected_sample["captured"]
+            and item["age_minutes"] is not None
+            and item["status"] in ("verified", "readable_but_stale")
+            and item["path"] is not None
+            and item["value"] is not None
+        ]
+        same_capture_disagreement = (
+            any(value != comparable[0] for value in comparable[1:])
+            if len(comparable) > 1
+            else None
+        )
         rows.append(
             {
                 "attribute": ident,
                 "unit": unit,
                 "selected_family": family if family in registry.families else None,
-                "selected": sample(ident, current) if current else None,
+                "selected": selected_sample,
                 "last_known": sample(ident, current["last_known"])
                 if current.get("last_known")
                 else None,
-                "candidates": [
-                    {
-                        "family": family,
-                        **sample(ident, row),
-                        "last_known": sample(ident, row["last_known"])
-                        if row.get("last_known")
-                        else None,
-                    }
-                    for family, row in sorted(candidates.items())
-                    if family in registry.families
-                ],
+                "candidates": samples,
+                "same_capture_disagreement": same_capture_disagreement,
             }
         )
     ident, selected = projection_reading(

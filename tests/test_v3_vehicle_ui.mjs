@@ -728,6 +728,18 @@ test("period query scopes archive and exports preserve zero, missing and fixed C
         mileage: { sum: 42, reported_count: 2 },
         totalFuelConsumption: { sum: 0, reported_count: 1 },
       },
+      efficiency: {
+        totalElectricConsumption: {
+          per_100_km: null,
+          distance_km: 0,
+          reported_count: 0,
+        },
+        totalFuelConsumption: {
+          per_100_km: 0,
+          distance_km: 16,
+          reported_count: 1,
+        },
+      },
     };
   };
   panel.tripPeriod = { start_date: "2026-11-01", end_date: "2026-12-01" };
@@ -736,6 +748,9 @@ test("period query scopes archive and exports preserve zero, missing and fixed C
   assert.equal(calls[0].end_date, "2026-12-01");
   assert.match(panel.archiveHTML(), /1 \/ 2 reported/);
   assert.match(panel.archiveHTML(), /0 L/);
+  assert.match(panel.archiveHTML(), /0 L\/100 km/);
+  assert.match(panel.archiveHTML(), /16 km/);
+  assert.doesNotMatch(panel.archiveHTML(), /kWh\/100 km/);
   assert.match(panel.archiveHTML(), /Export CSV/);
   assert.match(
     panel.tripCSV([
