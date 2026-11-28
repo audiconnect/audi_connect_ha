@@ -1661,9 +1661,8 @@ class V3ModelSensor(V3BaseEntity, SensorEntity):
 
     @property
     def available(self):
-        return (
-            getattr(self.vehicle, "inventory_present", True)
-            and self.native_value is not None
+        return getattr(self.vehicle, "inventory_present", True) and (
+            self.native_value is not None or bool(self.vehicle.model_year)
         )
 
     @property

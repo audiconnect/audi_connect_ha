@@ -1678,9 +1678,15 @@ class AudiVehiclePanel extends HTMLElement {
   }
   identityDetails(state, used) {
     const row = this.row("sensor.model");
-    if (!row || !available(state)) return "";
+    const a = state?.attributes || {};
+    // The model sensor can have an unknown state and an observed model year.
+    // Unavailable (e.g. inventory removed) is not independent year evidence.
+    if (
+      !row ||
+      (!available(state) && !(state?.state === "unknown" && a.model_year))
+    )
+      return "";
     used.add(row.entity_id);
-    const a = state.attributes || {};
     const stamp = (value) => {
       const parsed = Date.parse(value);
       return Number.isFinite(parsed)

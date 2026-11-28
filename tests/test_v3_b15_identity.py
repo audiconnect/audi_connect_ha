@@ -266,3 +266,24 @@ async def test_partial_native_inventory_persists_year_with_restored_model(
     await engine.discover()
     storage.async_save.assert_not_awaited()
     assert engine.profiles[key].manufacturer_identity == identity
+
+
+def test_model_sensor_preserves_year_without_inventing_model():
+    from custom_components.audiconnect.v3.entities import V3ModelSensor
+    from custom_components.audiconnect.v3.transport import INVENTORY_OPERATION
+
+    car = V3Vehicle("WAUZZZ4M0MD123456", "Audi vehicle", "", "", "DE")
+    sensor = V3ModelSensor(NS(async_add_listener=lambda cb: None), car)
+    assert not sensor.available and sensor.native_value is None
+    car.model_year = "2022"
+    car.year_operation = INVENTORY_OPERATION
+    car.year_observed_at = "2026-11-28T12:00:00+00:00"
+    assert sensor.available and sensor.native_value is None
+    attributes = sensor.extra_state_attributes
+    assert attributes["model_year"] == "2022"
+    assert attributes["year_operation"] == INVENTORY_OPERATION
+    assert attributes["year_observed_at"] == car.year_observed_at
+    assert attributes["presentation_source"] is None
+    assert sensor.device_info.get("model") is None
+    car.inventory_present = False
+    assert not sensor.available

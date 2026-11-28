@@ -1031,3 +1031,26 @@ test("maintenance links distinguish external records from synchronized history a
   assert.doesNotMatch(html, /vin=/i);
   assert.equal(panel.manualURL().includes("en_GB"), false);
 });
+
+test("independent model year stays visible without a confirmed model", () => {
+  const { panel, calls } = fixture();
+  panel._hass.states["sensor.model"] = {
+    state: "unknown",
+    attributes: {
+      model_year: "2022",
+      year_operation: "graphql.inventory.vehicleList",
+      year_observed_at: "2026-01-12T10:00:00Z",
+    },
+  };
+  panel.tab = "Vehicle & Documents";
+  panel.render();
+  const html = panel.shadowRoot.innerHTML;
+  assert.match(html, /Manufacturer identity/);
+  assert.match(html, /2022/);
+  assert.match(html, /Identity not confirmed/);
+  assert.equal((html.match(/data-entity="sensor.model"/g) || []).length, 1);
+  const state = panel._hass.states["sensor.model"];
+  state.state = "unavailable";
+  assert.equal(panel.identityDetails(state, new Set()), "");
+  assert.equal(calls.length, 0);
+});
