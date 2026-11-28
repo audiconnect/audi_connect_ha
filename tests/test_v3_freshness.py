@@ -345,3 +345,52 @@ def test_retained_value_keeps_its_own_source_and_capture():
     assert current["displayed_last_known"] is False
     assert current["response_mapping"] == "new.path"
     assert reading_freshness_attributes({}, now=now)["api_family"] is None
+
+
+def test_same_capture_timer_clock_movement_does_not_invalidate_schedule():
+    from types import SimpleNamespace
+
+    from custom_components.audiconnect.v3.attribute_runtime import commit_observation
+
+    now = datetime.now(UTC)
+    for path in (
+        "chargingTimers.chargingTimersStatus.value",
+        "climatisationTimers.climatisationTimersStatus.value",
+    ):
+        for changed_schedule, changed_offset in (
+            (False, False),
+            (True, False),
+            (False, True),
+        ):
+            car = SimpleNamespace(readings={}, family_readings={})
+            key = "timer_detail"
+            initial = {
+                "value": {
+                    "items": [{"id": 1, "enabled": True}],
+                    "vehicle_time": now.isoformat(),
+                },
+                "captured": now.isoformat(),
+                "observed": now.isoformat(),
+                "family": "cariad",
+                "path": path,
+                "status": "verified",
+            }
+            commit_observation(car, key, initial, None, now)
+            later = now + timedelta(minutes=1)
+            clock = later.isoformat()
+            if changed_offset:
+                clock = clock.replace("+00:00", "+01:00")
+            incoming = {
+                **initial,
+                "value": {
+                    "items": [{"id": 1, "enabled": not changed_schedule}],
+                    "vehicle_time": clock,
+                },
+                "observed": later.isoformat(),
+            }
+            commit_observation(car, key, incoming, None, later)
+            if changed_schedule or changed_offset:
+                assert car.readings[key]["status"] == "invalid_value"
+            else:
+                assert car.readings[key] == initial
+                assert car.readings[key]["observed"] == now.isoformat()

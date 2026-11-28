@@ -1944,3 +1944,120 @@ def test_portal_soc_is_not_latched_or_released_by_other_fields():
     row = car.readings["stateOfCharge"]
     assert row["value"] == 74 and row["captured"] == now.isoformat()
     assert row["path"] == SOC
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("manual", "manual"), ("timer", "timer"), ("42", None), ("other", None)],
+)
+def test_data_act_charge_mode_requires_known_preference(raw, expected):
+    now = datetime.now(UTC)
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+    payload = {
+        "vin": VIN,
+        "Data": [
+            {
+                "key": "97c7b448-13e7-3266-a6be-7487caf1a354",
+                "dataFieldName": "charging_mode",
+                "value": raw,
+                "timestampUtc": now.isoformat(),
+            }
+        ],
+    }
+    row = data_act_observations(payload, now, registry)["preferredChargeMode"]
+    assert row["value"] == expected
+    if expected is None:
+        assert row["reason"] == "invalid_source_value"
+        payload["Data"][0]["timestampUtc"] = None
+        assert "preferredChargeMode" not in data_act_observations(
+            payload, now, registry
+        )
+
+
+def test_unknown_dated_data_act_charge_mode_cannot_displace_native_preference():
+    now = datetime.now(UTC)
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "BE")
+    profile = DevelopmentProfile(
+        CapabilityRegistry.from_json_file(catalog_path()), car.context
+    )
+    ident = "preferredChargeMode"
+    assert record_observation(
+        car,
+        profile,
+        ident,
+        "manual",
+        None,
+        now,
+        "charging.chargeMode.value.preferredChargeMode",
+        "charging",
+        "cariad",
+        fresh=False,
+        operation="cariad.climate.status.batch",
+        persist_evidence=False,
+    )
+    payload = {
+        "vin": VIN,
+        "Data": [
+            {
+                "key": "97c7b448-13e7-3266-a6be-7487caf1a354",
+                "dataFieldName": "charging_mode",
+                "value": "unreviewed_mode",
+                "timestampUtc": now.isoformat(),
+            }
+        ],
+    }
+    observe_data_act(car, profile, payload, now, now.isoformat())
+    assert car.readings[ident]["value"] == "manual"
+    assert car.readings[ident]["family"] == "cariad"
+    assert car.family_readings[ident]["eu_data_act"]["status"] == "invalid_value"
+    assert not profile.attribute_evidence and not profile.attribute_routes
+
+
+@pytest.mark.parametrize(
+    ("optional_value", "minutes_older", "expected"),
+    [(-15300, 0, True), (15300, 0, False), (-15300, 15, None)],
+)
+def test_maintenance_source_disagreement_is_evidence_not_conversion(
+    optional_value, minutes_older, expected
+):
+    from custom_components.audiconnect.v3.capability_status import diagnostic_telemetry
+
+    now = datetime.now(UTC)
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "BE")
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+    profile = DevelopmentProfile(registry, car.context)
+    ident = "MAINTENANCE_INTERVAL_DISTANCE_TO_INSPECTION"
+    assert record_observation(
+        car,
+        profile,
+        ident,
+        15300,
+        now.isoformat(),
+        now,
+        "vehicleHealthInspection.maintenanceStatus.value.inspectionDue_km",
+        "vehicleHealthInspection",
+        "cariad",
+        fresh=True,
+        operation="cariad.selectivestatus.batch",
+        persist_evidence=False,
+    )
+    payload = {
+        "vin": VIN,
+        "Data": [
+            {
+                "key": "ac86e00b-7fa1-3a59-b481-aa7cfc49b0d9",
+                "dataFieldName": "maintenance_interval_distance_until_inspection",
+                "value": optional_value,
+                "timestampUtc": (now - timedelta(minutes=minutes_older)).isoformat(),
+            }
+        ],
+    }
+    observe_data_act(car, profile, payload, now, now.isoformat())
+    before = dict(car.readings[ident])
+    telemetry = diagnostic_telemetry(car, registry)
+    row = next(item for item in telemetry["attributes"] if item["attribute"] == ident)
+    assert row["same_capture_disagreement"] is expected
+    assert row["selected_family"] == "cariad"
+    assert row["selected"]["value"] == 15300
+    assert car.family_readings[ident]["eu_data_act"]["value"] == optional_value
+    assert car.readings[ident] == before

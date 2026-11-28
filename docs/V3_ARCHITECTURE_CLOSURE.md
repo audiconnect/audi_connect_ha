@@ -8,6 +8,10 @@ Preserve V2 behavior and stable entity semantics. Unsupported OEM functionality 
 
 Preserve proven behavior as a first-class regression requirement. Each change must improve simplicity, ownership clarity, manageability, efficiency and reliability together; do not sacrifice working capabilities to simplify implementation. New or unproven operations remain explicit experiments using existing discovery contracts and must not damage previously verified behavior. Optimize for maximum useful functionality and vehicle-data freshness with minimum necessary requests, processing and storage. Adapt to observed delivery, activity, quota and recovery evidence; never confuse an arbitrary long cooldown with stability or intentionally exceed server limits.
 
+### External consumer boundary
+
+Audi Connect is a standalone Home Assistant integration. Mobility and Energy may consume its public native entities, services and original OEM capture/quality attributes; Audi Connect must not depend on these consumers, their presence, policies, configuration or implementation. Audi Connect owns vehicle authentication, observations and command eligibility/dispatch; consumers own mobility and energy optimization and their own site integration qualification. Do not import their private modules, call their services from Audi Connect or introduce site-specific mappings or timestamp workarounds. A consumer being absent, disabled or unavailable must not affect Audi Connect. Consumer acceptance does not establish physical Audi command acceptance.
+
 ### Review criteria for every improvement
 
 | Criterion       | Required evidence                                                                         |

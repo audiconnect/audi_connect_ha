@@ -137,3 +137,29 @@ def test_status_command_and_ha_own_distinct_state_functions():
                     assert not any(
                         name.name == "control_projection" for name in node.names
                     ), file
+
+
+def test_audiconnect_has_no_reverse_consumer_dependency():
+    """External mobility and energy consumers do not own Audi runtime."""
+    integration = V3.parent
+    manifest = json.loads((integration / "manifest.json").read_text())
+    for dependency in manifest.get("dependencies", []) + manifest.get(
+        "after_dependencies", []
+    ):
+        assert not any(
+            token in dependency.lower()
+            for token in ("mobility", "energy", "robotix", "wessels", "rhi_")
+        ), dependency
+    for path in integration.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                names = [item.name for item in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                names = [node.module or ""]
+                if node.module == "custom_components":
+                    names += ["custom_components." + item.name for item in node.names]
+            else:
+                continue
+            for name in names:
+                if name.startswith("custom_components."):
+                    assert name.split(".")[1] == "audiconnect", (path.name, name)
