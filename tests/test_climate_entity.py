@@ -242,18 +242,32 @@ def test_a_failed_command_raises_and_does_not_refresh(mode):
 
 
 def test_the_advertised_step_matches_what_the_car_receives():
-    """api_level 1 sends int(temp_c), so a 0.5 step would promise a precision
-    the car discards. Same class of defect as #751's Fahrenheit round trip,
-    reached by truncation instead."""
-    import inspect
+    """The start body keeps half degrees, so the entity offers them too."""
+    from custom_components.audiconnect.audi_services import (
+        build_climatisation_start_body,
+    )
 
-    from custom_components.audiconnect import audi_services
-
-    source = inspect.getsource(audi_services.build_climatisation_start_body)
-    assert "int(temp_c)" in source  # control: the truncation is still there
+    assert build_climatisation_start_body({}, temp_c=22.5)["targetTemperature"] == 22.5
 
     _, entity = build()
-    assert entity.target_temperature_step == 1.0
+    assert entity.target_temperature_step == 0.5
+
+
+def test_a_target_set_while_off_wins_over_the_car_until_reported():
+    """The car still reports its old target until the next start, and turn_on
+    sends native_target_temperature, so the old value went out instead."""
+    connection = RecordingConnection()
+    _, entity = build("off", connection, climatisation_target_temperature=22.5)
+    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 23.0}))
+    assert entity.target_temperature == 23.0
+
+    asyncio.run(entity.async_turn_on())
+    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 23.0})]
+
+    entity._vehicle.climatisation_target_temperature = 23.0
+    assert entity.target_temperature == 23.0
+    entity._vehicle.climatisation_target_temperature = 21.0
+    assert entity.target_temperature == 21.0  # the car is the source again
 
 
 def test_turn_on_and_off_are_advertised():

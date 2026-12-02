@@ -159,6 +159,12 @@ _START_DEFAULTS = {
 }
 
 
+def _half_degree(value: float) -> float | int:
+    """The car stores half degrees (the myAudi app sends 22.5); whole values stay ints on the wire."""
+    rounded = round(value * 2) / 2
+    return int(rounded) if rounded.is_integer() else rounded
+
+
 def build_climatisation_start_body(settings: dict, **params: Any) -> dict:
     """Pure read-modify-write core for climatisation/start.
 
@@ -189,13 +195,16 @@ def build_climatisation_start_body(settings: dict, **params: Any) -> dict:
     body: dict[str, Any] = {
         key: settings[key] for key in _START_PASSTHROUGH if key in settings
     }
+    # The Q6 e-tron does not report this setting, yet rejects an unplugged start
+    # without it; the myAudi app always sends it as true.
+    body.setdefault("climatisationWithoutExternalPower", True)
 
     temp_f = params.get("temp_f")
     temp_c = params.get("temp_c")
     if temp_f is not None:
-        target: Any = int((temp_f - 32) * (5 / 9))
+        target: Any = _half_degree((temp_f - 32) * (5 / 9))
     elif temp_c is not None:
-        target = int(temp_c)
+        target = _half_degree(temp_c)
     else:
         # Unchanged, so pass the car's own value through rather than rounding
         # it: the car stores half degrees and we were not asked to touch this.
@@ -450,9 +459,11 @@ class AudiService:
         }
         req_rsp, rep_rsptxt = await self._api.request(
             "POST",
-            "https://app-api.my.aoa.audi.com/vgql/v1/graphql"
-            if self._country.upper() == "US"
-            else "https://app-api.live-my.audi.com/vgql/v1/graphql",  # Starting in 2023, US users need to point at the aoa (Audi of America) URL.
+            (
+                "https://app-api.my.aoa.audi.com/vgql/v1/graphql"
+                if self._country.upper() == "US"
+                else "https://app-api.live-my.audi.com/vgql/v1/graphql"
+            ),  # Starting in 2023, US users need to point at the aoa (Audi of America) URL.
             json.dumps(req_data),
             headers=headers,
             allow_redirects=False,
