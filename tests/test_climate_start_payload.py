@@ -302,3 +302,57 @@ def test_without_reported_settings_a_bare_start_still_sends_no_body() -> None:
     _start(service)
 
     assert api.calls[0]["data"] is None
+
+
+async def _reports_settings_without_external_power_flag(url, **kwargs):
+    # Shape reported by a Q6 e-tron: no climatisationWithoutExternalPower.
+    return {
+        "climatisation": {
+            "climatisationSettings": {
+                "value": {
+                    "targetTemperature_C": 22.5,
+                    "climatisationMode": "comfort",
+                    "climatizationAtUnlock": True,
+                    "zoneFrontLeftEnabled": True,
+                    "zoneFrontRightEnabled": True,
+                }
+            }
+        }
+    }
+
+
+def test_external_power_flag_is_sent_when_the_car_does_not_report_it() -> None:
+    """The Q6 e-tron rejects an unplugged start without the flag; the myAudi
+    app's accepted start carried climatisationWithoutExternalPower: true."""
+    service, api = _service(api_level=1)
+    api.get = _reports_settings_without_external_power_flag
+    _start(service, temp_c=23)
+
+    body = json.loads(api.calls[0]["data"])
+    assert body["climatisationWithoutExternalPower"] is True
+    assert body["targetTemperature"] == 23
+
+
+def test_a_reported_external_power_flag_is_kept() -> None:
+    service, api = _service(api_level=1)
+
+    async def _reports_false(url, **kwargs):
+        value = await _reports_settings_without_external_power_flag(url)
+        value["climatisation"]["climatisationSettings"]["value"][
+            "climatisationWithoutExternalPower"
+        ] = False
+        return value
+
+    api.get = _reports_false
+    _start(service, temp_c=21)
+
+    body = json.loads(api.calls[0]["data"])
+    assert body["climatisationWithoutExternalPower"] is False
+
+
+def test_a_half_degree_target_is_not_truncated() -> None:
+    service, api = _service(api_level=1)
+    _start(service, temp_c=22.5)
+
+    body = json.loads(api.calls[0]["data"])
+    assert body["targetTemperature"] == 22.5

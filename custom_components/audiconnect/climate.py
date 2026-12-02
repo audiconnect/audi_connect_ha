@@ -75,11 +75,8 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
     # warn when both are provided.
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
-    # The api_level 1 payload truncates the target to a whole number
-    # (int(temp_c)), so a half-degree step would advertise a precision the car
-    # never receives. api_level 0 keeps the fraction, but the step has to hold
-    # for both.
-    _attr_target_temperature_step = 1.0
+    # Both api levels send half degrees, which is what the car stores.
+    _attr_target_temperature_step = 0.5
     _attr_min_temp = _MIN_TEMP_C
     _attr_max_temp = _MAX_TEMP_C
 
@@ -91,6 +88,7 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
         super().__init__(coordinator, vehicle)
         self._attr_unique_id = entity_unique_id(vehicle, "climate", "climatisation")
         self._attr_native_target_temperature = _DEFAULT_TEMP_C
+        self._pending_target: float | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -119,6 +117,16 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
     def native_target_temperature(self) -> float | None:
         """Prefer what the car reports over what we last asked for."""
         reported = getattr(self._vehicle, "climatisation_target_temperature", None)
+        # A target set while off is only sent on the next start, so it must win
+        # over the car's older value until the car reports it back.
+        if self._pending_target is not None:
+            if (
+                isinstance(reported, (int, float))
+                and float(reported) == self._pending_target
+            ):
+                self._pending_target = None
+            else:
+                return self._pending_target
         if isinstance(reported, (int, float)):
             return float(reported)
         return self._attr_native_target_temperature
@@ -188,6 +196,7 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is None:
             return
         self._attr_native_target_temperature = float(temperature)
+        self._pending_target = float(temperature)
         self.async_write_ha_state()
         # Re-send only if it is already running, so setting a temperature while
         # off does not start the car climatising.
