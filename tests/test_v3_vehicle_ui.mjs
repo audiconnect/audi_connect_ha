@@ -26,6 +26,7 @@ vm.runInNewContext(
   {
     HTMLElement: FakeElement,
     URL,
+    btoa,
     window: { confirm: () => true },
     CustomEvent: class {
       constructor(name, options) {
@@ -1154,4 +1155,50 @@ test("clicking native entity values opens Home Assistant more-info only", () => 
     },
   });
   assert.equal(panel.event, null);
+});
+
+test("selected authorized vehicle manual uses Base64 VIN and HA locale", () => {
+  const { panel, calls } = fixture();
+  const vin = "WAUZZZ4M0MD123456";
+  panel.current().vin = vin.toLowerCase();
+  panel._hass.user.is_admin = true;
+  for (const [language, locale] of [
+    ["nl-BE", "nl_NL"],
+    ["en", "en_GB"],
+    ["fr-BE", "fr_FR"],
+    ["de-AT", "de_DE"],
+  ]) {
+    panel._hass.language = language;
+    const url = new URL(panel.manualURL());
+    assert.equal(url.origin, "https://ownersmanual.audi.com");
+    assert.equal(url.pathname, "/web/rdw/start");
+    assert.equal(atob(url.searchParams.get("cid")), vin);
+    assert.equal(url.searchParams.get("language"), locale);
+    assert.equal(url.searchParams.get("origin"), "GPSR");
+    for (const maintenance of [true, false]) {
+      assert.match(
+        panel.officialDocuments(maintenance),
+        /\/web\/rdw\/start\?cid=/,
+      );
+    }
+  }
+  const html = panel.identityDetails(panel.reading("sensor.model"), new Set());
+  assert.match(html, new RegExp(vin));
+  assert.match(panel.identityDetails(undefined, new Set()), new RegExp(vin));
+  panel.current().vin = "invalid";
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/home/de_DE");
+  panel.current().vin = vin;
+  panel._hass.language = "en-US";
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/");
+  panel._hass.language = "nl_BE";
+  panel._hass.user.is_admin = false;
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/home/nl_NL");
+  assert.doesNotMatch(
+    panel.identityDetails(panel.reading("sensor.model"), new Set()),
+    new RegExp(vin),
+  );
+  panel._hass.user.is_admin = true;
+  panel.revalidating = true;
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/home/nl_NL");
+  assert.equal(calls.length, 0);
 });

@@ -1733,42 +1733,50 @@ class AudiVehiclePanel extends HTMLElement {
       this.render();
     }
   }
+  vehicleVIN() {
+    // The existing server-side vehicle list supplies VIN only to admins.
+    if (!this._hass?.user?.is_admin || this._hass.connected === false)
+      return "";
+    const vin = String(this.current()?.vin || "").toUpperCase();
+    return /^[A-HJ-NPR-Z0-9]{17}$/.test(vin) ? vin : "";
+  }
   identityDetails(state, used) {
     const row = this.row("sensor.model");
     const a = state?.attributes || {};
     // The model sensor can have an unknown state and an observed model year.
     // Unavailable (e.g. inventory removed) is not independent year evidence.
-    if (
-      !row ||
-      (!available(state) && !(state?.state === "unknown" && a.model_year))
-    )
-      return "";
-    used.add(row.entity_id);
+    const vin = this.vehicleVIN();
+    const hasModel =
+      row && (available(state) || (state?.state === "unknown" && a.model_year));
+    if (!hasModel && !vin) return "";
+    if (hasModel) used.add(row.entity_id);
     const stamp = (value) => {
       const parsed = Date.parse(value);
       return Number.isFinite(parsed)
         ? new Date(parsed).toLocaleString(this._hass?.language)
         : this.tr("Capture time unknown");
     };
-    const details = [
-      [
-        this.entityLabel(row),
-        this.modelLabel(state),
-        [
-          this.identityLabel(state),
-          a.presentation_source === "manufacturer"
-            ? stamp(a.identity_observed_at)
-            : "",
+    const details = hasModel
+      ? [
+          [
+            this.entityLabel(row),
+            this.modelLabel(state),
+            [
+              this.identityLabel(state),
+              a.presentation_source === "manufacturer"
+                ? stamp(a.identity_observed_at)
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ],
+          [
+            this.tr("Model year"),
+            a.model_year || this.tr("Model year unknown"),
+            a.model_year ? stamp(a.year_observed_at) : "",
+          ],
         ]
-          .filter(Boolean)
-          .join(" · "),
-      ],
-      [
-        this.tr("Model year"),
-        a.model_year || this.tr("Model year unknown"),
-        a.model_year ? stamp(a.year_observed_at) : "",
-      ],
-    ];
+      : [];
     return (
       '<section class="status-card"><h2>' +
       esc(this.tr("Manufacturer identity")) +
@@ -1787,6 +1795,11 @@ class AudiVehiclePanel extends HTMLElement {
           ),
         )
         .join("") +
+      (vin
+        ? '<div class="status-row"><span>VIN</span><span class="status-value" style="user-select:text;overflow-wrap:anywhere">' +
+          esc(vin) +
+          "</span></div>"
+        : "") +
       "</section>"
     );
   }
@@ -1848,7 +1861,16 @@ class AudiVehiclePanel extends HTMLElement {
       en: "en_GB",
       "en-gb": "en_GB",
     }[language];
-    return "https://ownersmanual.audi.com/" + (locale ? "home/" + locale : "");
+    const vin = this.vehicleVIN();
+    if (!vin || !locale)
+      return (
+        "https://ownersmanual.audi.com/" + (locale ? "home/" + locale : "")
+      );
+    const url = new URL("https://ownersmanual.audi.com/web/rdw/start");
+    url.searchParams.set("cid", btoa(vin));
+    url.searchParams.set("language", locale);
+    url.searchParams.set("origin", "GPSR");
+    return url.href;
   }
   hasConfiguredDealer() {
     const state = this.reading("sensor.local_dealer");

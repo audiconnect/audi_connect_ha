@@ -90,7 +90,7 @@ def _display_name(value, vin, fallback):
 
 
 def vehicle_list(hass, user):
-    """Expose only permitted native product entities, never raw VINs or options."""
+    """Expose permitted native entities and administrator-only vehicle identity."""
     registry = er.async_get(hass)
     vehicles = {}
     conflicts = set()
@@ -116,6 +116,7 @@ def vehicle_list(hass, user):
                     "entities": [],
                     **(
                         {
+                            "vin": car.vin.upper(),
                             "myaudi_configured": bool(
                                 owner.options.get("v3_myaudi_enabled")
                             ),
