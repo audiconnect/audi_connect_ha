@@ -16,6 +16,75 @@ _TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")
 _CLOCK = re.compile(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$")
 
 
+TIMER_DETAIL_PATHS = {
+    "charging_timers_detail": "chargingTimers.chargingTimersStatus.value",
+    "climate_timers_detail": "climatisationTimers.climatisationTimersStatus.value",
+    "ventilation_timers_detail": "climatisationTimers.activeVentilationTimersStatus.value",
+    "departure_charging_timers_detail": "departureTimers.chargingTimersStatus.value",
+    "departure_climate_timers_detail": "departureTimers.climatisationTimersStatus.value",
+}
+_TIMER_ITEM_FIELDS = (
+    "id",
+    "enabled",
+    "climatisation",
+    "preferred_charging_times",
+    "start_datetime_local",
+    "target_datetime_local",
+    "departure_datetime_local",
+    "start_datetime",
+    "target_datetime",
+    "recurring_only",
+    "departure_time_local",
+    "target_time_local",
+    "start_time_local",
+    "repetition_days",
+    "recurring_on",
+)
+_TIMER_ENVELOPE_FIELDS = (
+    "received_count",
+    "normalized_count",
+    "truncated",
+    "all_items_recognized",
+    "vehicle_time",
+)
+TIMER_CONFLICT_FIELDS = frozenset(
+    (*_TIMER_ITEM_FIELDS, *_TIMER_ENVELOPE_FIELDS, "items")
+)
+
+
+def timer_conflict_fields(previous, incoming):
+    """Report which reviewed fields differ, never their schedule values."""
+    if (
+        previous.get("family") != "cariad"
+        or incoming.get("family") != "cariad"
+        or previous.get("path") != incoming.get("path")
+        or incoming.get("path") not in TIMER_DETAIL_PATHS.values()
+    ):
+        return None
+    left, right = previous.get("value"), incoming.get("value")
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return None
+    old, new = left.get("items"), right.get("items")
+    if not all(
+        isinstance(items, list)
+        and len(items) <= 30
+        and all(isinstance(item, dict) for item in items)
+        for items in (old, new)
+    ):
+        return None
+    changed = [
+        field for field in _TIMER_ENVELOPE_FIELDS if left.get(field) != right.get(field)
+    ]
+    if old != new:
+        changed.append("items")
+        changed.extend(
+            field
+            for field in _TIMER_ITEM_FIELDS
+            if [item.get(field) for item in old] != [item.get(field) for item in new]
+        )
+    return changed
+
+
 def _token(value):
     return value if isinstance(value, str) and _TOKEN.fullmatch(value) else None
 
@@ -356,40 +425,9 @@ def observe_structured(
             )
 
     for key, path, field, normalizer, limit in (
-        (
-            "charging_timers_detail",
-            "chargingTimers.chargingTimersStatus.value",
-            "timers",
-            _timer,
-            30,
-        ),
-        (
-            "climate_timers_detail",
-            "climatisationTimers.climatisationTimersStatus.value",
-            "timers",
-            _timer,
-            30,
-        ),
-        (
-            "ventilation_timers_detail",
-            "climatisationTimers.activeVentilationTimersStatus.value",
-            "timers",
-            _timer,
-            30,
-        ),
-        (
-            "departure_charging_timers_detail",
-            "departureTimers.chargingTimersStatus.value",
-            "timers",
-            _timer,
-            30,
-        ),
-        (
-            "departure_climate_timers_detail",
-            "departureTimers.climatisationTimersStatus.value",
-            "timers",
-            _timer,
-            30,
+        *(
+            (key, path, "timers", _timer, 30)
+            for key, path in TIMER_DETAIL_PATHS.items()
         ),
         ("door_detail", "access.accessStatus.value", "doors", _component, 30),
         ("window_detail", "access.accessStatus.value", "windows", _component, 30),
