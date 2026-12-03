@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
@@ -177,9 +178,21 @@ class V3Engine:
             candidate is None
             or candidate.vin.lower() != car.vin.lower()
             or candidate.country != car.country
-            or not (candidate.model or (fill_missing and candidate.model_year))
+            or not (candidate.model or candidate.model_year)
         ):
             return False
+        if not candidate.model and not fill_missing:
+            # A reviewed native year-only reply must not refresh or replace
+            # the independently observed model.
+            if car.model_year and car.model_year != candidate.model_year:
+                return False
+            car.model_year = candidate.model_year
+            car.year_operation = operation
+            car.year_observed_at = observed_at.isoformat()
+            identity = capture_identity(car, retain_model=True)
+            if identity:
+                profile.manufacturer_identity = identity
+            return bool(identity)
         if fill_missing:
             if (
                 car.model_family
@@ -251,6 +264,15 @@ class V3Engine:
         complete = bool(found) and getattr(
             self.transport, "last_inventory_complete", True
         )
+        vin_counts = Counter(
+            item["vin"].lower()
+            for item in found
+            if isinstance(item, dict) and isinstance(item.get("vin"), str)
+        )
+        metadata = getattr(self.transport, "last_inventory_metadata", None)
+        observed_at = (
+            metadata.observed_at if metadata is not None else datetime.now(UTC)
+        ).isoformat()
         for item in found:
             try:
                 parser = V3Vehicle.from_garage if garage else V3Vehicle.from_graphql
@@ -260,8 +282,13 @@ class V3Engine:
                 continue
             if parsed.vin.lower() in excluded:
                 continue
+            if vin_counts[parsed.vin.lower()] != 1:
+                # Duplicate VIN rows cannot establish unambiguous identity.
+                # Retain earlier inventory instead of accepting the last row.
+                complete = False
+                continue
             if parsed.model_year:
-                parsed.year_observed_at = datetime.now(UTC).isoformat()
+                parsed.year_observed_at = observed_at
             from .identity_cache import apply_cached_identity
 
             if parsed.vin.lower() not in self.vehicles:
@@ -280,14 +307,14 @@ class V3Engine:
                     vehicle.image_url = None
                     vehicle.image_status = "not_assessed"
                 vehicle.identity_restored = False
-                vehicle.identity_observed_at = datetime.now(UTC).isoformat()
+                vehicle.identity_observed_at = observed_at
                 vehicle.identity_operation = (
                     parsed.identity_operation or inventory_operation
                 )
                 vehicle.model = parsed.model
                 vehicle.model_source = parsed.model_source
                 vehicle.model_family = parsed.model_family
-            elif vehicle.model and vehicle.model_source != "eu_data_act_modelName":
+            elif vehicle.model and not vehicle.model_source.startswith("eu_data_act_"):
                 vehicle.identity_restored = True
             if parsed.car_type:
                 vehicle.car_type = parsed.car_type
@@ -386,7 +413,6 @@ class V3Engine:
         self._known_vehicle_inventory = True
         for car in known.values():
             self.health.observe_inventory(self, car)
-        metadata = getattr(self.transport, "last_inventory_metadata", None)
         if metadata is not None:
             for vin, item in inventory_items.items():
                 # The exact decoded row for this vehicle only. Do not expose
@@ -790,8 +816,21 @@ class V3Engine:
         can_activate = bool(
             200 <= response.status < 300
             and candidate
-            and candidate.model
-            and (not car.model or car.identity_restored or car.model == candidate.model)
+            and (
+                (
+                    candidate.model
+                    and (
+                        not car.model
+                        or car.identity_restored
+                        or car.model == candidate.model
+                    )
+                )
+                or (
+                    not candidate.model
+                    and candidate.model_year
+                    and (not car.model_year or car.model_year == candidate.model_year)
+                )
+            )
         )
         activated = False
         if activate:
@@ -1797,6 +1836,7 @@ class V3Engine:
                         "identity_observed_at": car.identity_observed_at,
                         "identity_operation": car.identity_operation,
                         "year_operation": car.year_operation,
+                        "year_observed_at": car.year_observed_at,
                         "registry_model_present": bool(car.registry_model),
                         "vehicle_image_present": bool(car.image_url),
                         "vehicle_image_status": car.image_status,

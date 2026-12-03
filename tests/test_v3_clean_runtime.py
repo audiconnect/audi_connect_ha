@@ -1741,3 +1741,85 @@ async def test_new_year_on_retained_model_preserves_independent_evidence():
     assert profile.manufacturer_identity["year_observed_at"] == now.isoformat()
     assert profile.manufacturer_identity["year_operation"] == IDENTITY_OPERATION
     assert transport.calls == [("inventory",), ("inventory",)]
+
+
+@pytest.mark.asyncio
+async def test_duplicate_inventory_vin_cannot_replace_known_identity():
+    engine, transport, store = engine_for()
+    await engine.discover()
+    car = engine.require_vehicle(VIN)
+    stamp = car.identity_observed_at
+
+    async def duplicate():
+        return [
+            {"vin": VIN, "vehicle": {"media": {"longName": "Audi A6"}}},
+            {"vin": VIN.lower(), "vehicle": {"media": {"longName": "Audi Q4"}}},
+            {
+                "vin": "WAUZZZ4M0MD123457",
+                "vehicle": {"media": {"longName": "Audi A4"}},
+            },
+        ]
+
+    transport.discover_vehicles = duplicate
+    await engine.discover()
+    assert car.model == "Audi Q8 TFSI e"
+    assert car.identity_observed_at == stamp
+    assert car.inventory_present
+    assert car.inventory_misses == 0
+    assert store.records[VIN.lower()]["manufacturer_identity"]["model"] == car.model
+
+
+@pytest.mark.asyncio
+async def test_reviewed_year_only_read_does_not_refresh_retained_model():
+    from unittest.mock import AsyncMock
+    from custom_components.audiconnect.v3.transport import GARAGE_OPERATION
+
+    engine, transport, store = engine_for()
+    await engine.discover()
+    car = engine.require_vehicle(VIN)
+    stamp = car.identity_observed_at
+
+    async def incomplete():
+        return [{"vin": VIN, "vehicle": {"core": None, "media": None}}]
+
+    transport.discover_vehicles = incomplete
+    await engine.discover()
+    assert car.identity_restored and not car.model_year
+    observed = datetime(2026, 12, 3, 10, 0, tzinfo=UTC)
+    transport.test_identity_query = AsyncMock(
+        return_value=V3Response(
+            200, {"data": [{"vin": VIN, "modelYear": 2025}]}, observed
+        )
+    )
+    result = await engine.test_identity_operation(VIN, GARAGE_OPERATION, activate=True)
+    assert result["activated"] and not result["model_present"]
+    assert car.model_year == "2025"
+    assert car.year_operation == GARAGE_OPERATION
+    assert car.year_observed_at == observed.isoformat()
+    assert car.identity_restored and car.identity_observed_at == stamp
+    assert store.records[VIN.lower()]["manufacturer_identity"]["observed_at"] == stamp
+    transport.test_identity_query.return_value = V3Response(
+        200, {"data": [{"vin": VIN, "modelYear": 2024}]}, observed
+    )
+    with pytest.raises(ValueError, match="No current matching"):
+        await engine.test_identity_operation(VIN, GARAGE_OPERATION, activate=True)
+    assert car.model_year == "2025"
+
+
+@pytest.mark.asyncio
+async def test_native_inventory_uses_response_observation_time():
+    engine, transport, _ = engine_for()
+    original = transport.discover_vehicles
+    observed = datetime(2026, 11, 30, 14, 19, 57, tzinfo=UTC)
+
+    async def inventory():
+        rows = await original()
+        rows[0]["vehicle"]["core"] = {"modelYear": 2025}
+        transport.last_inventory_metadata = V3Response(200, None, observed)
+        return rows
+
+    transport.discover_vehicles = inventory
+    await engine.discover()
+    car = engine.require_vehicle(VIN)
+    assert car.identity_observed_at == observed.isoformat()
+    assert car.year_observed_at == observed.isoformat()
