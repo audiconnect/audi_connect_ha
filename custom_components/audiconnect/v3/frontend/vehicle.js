@@ -135,6 +135,32 @@ const DOCS = [
   ["myAudi", "https://my.audi.com/"],
   ["EU Data Act", "https://eu-data-act.vwgroup-datahub.com/"],
 ];
+// Reviewed public model references, not VIN-specific build data or live telemetry.
+// Add another record only with verified model/year applicability and source URLs.
+const PUBLIC_MODEL_REFERENCES = [
+  {
+    model:
+      /^(?:audi )?q8(?: suv)? (?:tfsi e|(?:55|60) tfsi e)(?: quattro)?(?: (?:290|360)\s*\(\s*(?:394|490)\s*\) kw\(ps\) tiptronic)?$/i,
+    years: ["2025"],
+    title: "Audi Q8 TFSI e",
+    source:
+      "https://www.audi.com/en/media-releases/maximum-efficiency-in-ample-space-the-new-audi-q7-tfsi-e-quattro-and-q8-tfsi-e-quattro-16001",
+    modelDocument: "https://www.audi.com/en/audi-q8-tfsi-e-quattro-15964",
+    rescue: {
+      nl: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_NL.pdf",
+      fr: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_FR.pdf",
+      de: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_DE.pdf",
+      en: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_EN.pdf",
+    },
+    values: [
+      ["Gross battery capacity", 25.9, "kWh"],
+      ["Net battery capacity", 22, "kWh"],
+      ["Maximum AC charging power", 7.4, "kW"],
+      ["Nominal full charging time", 225, "min"],
+      ["Engine displacement", 3, "l"],
+    ],
+  },
+];
 function imageURL(value) {
   try {
     const url = new URL(value);
@@ -300,7 +326,6 @@ class AudiVehiclePanel extends HTMLElement {
     this.serviceDraft = null;
     this.serviceOriginal = null;
     this.serviceBusy = false;
-    this.myaudiBusy = false;
     this.mapCard = null;
     this.mapKey = "";
     this.mapLoading = false;
@@ -484,10 +509,13 @@ class AudiVehiclePanel extends HTMLElement {
       void this.mountEngineering();
     }
   }
+  userLanguage() {
+    return String(this._hass?.language || "en")
+      .toLowerCase()
+      .replace(/_/g, "-");
+  }
   tr(label) {
-    const lang = String(this._hass?.language || "en")
-      .split("-")[0]
-      .toLowerCase();
+    const lang = this.userLanguage().split("-")[0];
     const index = ["nl", "fr", "de"].indexOf(lang);
     return index >= 0 ? this.labels[label]?.[index] || label : label;
   }
@@ -900,10 +928,6 @@ class AudiVehiclePanel extends HTMLElement {
         this.row("sensor.trip_history")
       )
         void this.trips();
-      return;
-    }
-    if (data.myaudiRefresh !== undefined) {
-      void this.refreshMyAudi();
       return;
     }
     if (data.serviceEdit !== undefined) {
@@ -1575,123 +1599,6 @@ class AudiVehiclePanel extends HTMLElement {
       "</small></div>"
     );
   }
-  async refreshMyAudi() {
-    const current = this.current();
-    const row = current?.entities[0];
-    if (
-      !row ||
-      !current.myaudi_configured ||
-      !this._hass?.user?.is_admin ||
-      this.myaudiBusy
-    )
-      return;
-    const scope = this.scopeVersion;
-    this.myaudiBusy = true;
-    this.render();
-    try {
-      const result = await this._hass.callWS({
-        type: "audiconnect/vehicle/myaudi",
-        entity_id: row.entity_id,
-      });
-      if (this.scopeVersion === scope && this.current() === current)
-        current.myaudi_dossier = result;
-    } catch {
-      if (this.scopeVersion === scope)
-        this.message =
-          "myAudi unavailable. Check the connection in Additional data sources.";
-    } finally {
-      this.myaudiBusy = false;
-      this.render();
-    }
-  }
-  myaudiHTML() {
-    const car = this.current();
-    if (!this._hass?.user?.is_admin || !car?.myaudi_configured) return "";
-    const d = car.myaudi_dossier;
-    const line = (name, value) =>
-      value == null || value === ""
-        ? ""
-        : "<div><small>" +
-          esc(this.tr(name)) +
-          "</small> · " +
-          esc(String(value)) +
-          "</div>";
-    const list = (name, rows, render) =>
-      "<h3>" +
-      esc(this.tr(name)) +
-      "</h3>" +
-      (Array.isArray(rows)
-        ? rows.length
-          ? rows.map(render).join("")
-          : "<small>" + esc(this.tr("No entries returned")) + "</small>"
-        : "<small>" + esc(this.tr("Unavailable")) + "</small>");
-    let detail = "";
-    if (d) {
-      if (this.tab === "Vehicle & Documents") {
-        const identity = d.identity || {};
-        detail +=
-          line("Model", identity.model) +
-          line("Model year", identity.model_year) +
-          line("Model coding", identity.model_coding) +
-          line("Powertrain", identity.powertrain) +
-          line("Exterior", identity.exteriorColor) +
-          line("Interior", identity.interiorColor);
-        if (d.image)
-          detail +=
-            '<img alt="Audi vehicle" style="max-width:100%" src="' +
-            esc(d.image) +
-            '">';
-        detail +=
-          "<details><summary>" +
-          esc(this.tr("Connected services")) +
-          "</summary>" +
-          list("Connected services", d.services, (r) =>
-            line(
-              r.id || "Service",
-              [r.status, r.expirationDate].filter(Boolean).join(" · "),
-            ),
-          ) +
-          "</details>";
-      } else {
-        detail += list("Digital service record", d.service, (r) =>
-          line(r.serviceDate || "Service", r.serviceDescription),
-        );
-        detail +=
-          "<h3>" +
-          esc(this.tr("Warranty")) +
-          "</h3>" +
-          (d.warranty
-            ? line("Start", d.warranty.startDate) +
-              line("Expiry", d.warranty.expirationDate) +
-              line(
-                "Odometer limit",
-                [d.warranty.odometerLimit, d.warranty.odometerUnit]
-                  .filter((v) => v != null)
-                  .join(" "),
-              )
-            : "<small>" + esc(this.tr("Unavailable")) + "</small>");
-        detail += list("Oil specification", d.oil?.norms, (r) =>
-          line(
-            r.oilNorm || "Oil",
-            [r.amount, d.oil.unit].filter((v) => v != null).join(" "),
-          ),
-        );
-      }
-      detail += line(
-        "Retrieved from myAudi",
-        new Date(d.observed_at).toLocaleString(),
-      );
-    } else detail = "<p>" + esc(this.tr("No dossier retrieved yet.")) + "</p>";
-    return (
-      '<section class="status-card"><h2>myAudi</h2><button data-myaudi-refresh ' +
-      (this.myaudiBusy ? "disabled" : "") +
-      ">" +
-      esc(this.tr("Refresh myAudi dossier")) +
-      "</button>" +
-      detail +
-      "</section>"
-    );
-  }
   async serviceDetails(save = false) {
     const row = this.row("sensor.local_dealer");
     if (
@@ -1733,42 +1640,50 @@ class AudiVehiclePanel extends HTMLElement {
       this.render();
     }
   }
+  vehicleVIN() {
+    // The existing server-side vehicle list supplies VIN only to admins.
+    if (!this._hass?.user?.is_admin || this._hass.connected === false)
+      return "";
+    const vin = String(this.current()?.vin || "").toUpperCase();
+    return /^[A-HJ-NPR-Z0-9]{17}$/.test(vin) ? vin : "";
+  }
   identityDetails(state, used) {
     const row = this.row("sensor.model");
     const a = state?.attributes || {};
     // The model sensor can have an unknown state and an observed model year.
     // Unavailable (e.g. inventory removed) is not independent year evidence.
-    if (
-      !row ||
-      (!available(state) && !(state?.state === "unknown" && a.model_year))
-    )
-      return "";
-    used.add(row.entity_id);
+    const vin = this.vehicleVIN();
+    const hasModel =
+      row && (available(state) || (state?.state === "unknown" && a.model_year));
+    if (!hasModel && !vin) return "";
+    if (hasModel) used.add(row.entity_id);
     const stamp = (value) => {
       const parsed = Date.parse(value);
       return Number.isFinite(parsed)
         ? new Date(parsed).toLocaleString(this._hass?.language)
         : this.tr("Capture time unknown");
     };
-    const details = [
-      [
-        this.entityLabel(row),
-        this.modelLabel(state),
-        [
-          this.identityLabel(state),
-          a.presentation_source === "manufacturer"
-            ? stamp(a.identity_observed_at)
-            : "",
+    const details = hasModel
+      ? [
+          [
+            this.entityLabel(row),
+            this.modelLabel(state),
+            [
+              this.identityLabel(state),
+              a.presentation_source === "manufacturer"
+                ? stamp(a.identity_observed_at)
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ],
+          [
+            this.tr("Model year"),
+            a.model_year || this.tr("Model year unknown"),
+            a.model_year ? stamp(a.year_observed_at) : "",
+          ],
         ]
-          .filter(Boolean)
-          .join(" · "),
-      ],
-      [
-        this.tr("Model year"),
-        a.model_year || this.tr("Model year unknown"),
-        a.model_year ? stamp(a.year_observed_at) : "",
-      ],
-    ];
+      : [];
     return (
       '<section class="status-card"><h2>' +
       esc(this.tr("Manufacturer identity")) +
@@ -1787,7 +1702,65 @@ class AudiVehiclePanel extends HTMLElement {
           ),
         )
         .join("") +
+      (vin
+        ? '<div class="status-row"><span>VIN</span><span class="status-value" style="user-select:text;overflow-wrap:anywhere">' +
+          esc(vin) +
+          "</span></div>"
+        : "") +
       "</section>"
+    );
+  }
+  publicModelReference() {
+    const state = this.reading("sensor.model");
+    if (
+      this._hass?.connected === false ||
+      !available(state) ||
+      state.attributes?.presentation_source !== "manufacturer"
+    )
+      return undefined;
+    const model = String(state.state)
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/\bTFSI e (\d{2}) TFSI e\b/gi, "$1 TFSI e");
+    const year = String(state.attributes.model_year || "");
+    const matches = PUBLIC_MODEL_REFERENCES.filter(
+      (reference) =>
+        reference.years.includes(year) && reference.model.test(model),
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+  publicReferenceHTML() {
+    const reference = this.publicModelReference();
+    if (!reference) return "";
+    const language = this.userLanguage().split("-")[0];
+    const locale = ["nl", "fr", "de"].includes(language) ? language : "en";
+    return (
+      '<section class="status-card"><h2>' +
+      esc(this.tr("Manufacturer specifications")) +
+      '</h2><p class="muted">' +
+      esc(
+        reference.title +
+          " · " +
+          this.reading("sensor.model").attributes.model_year,
+      ) +
+      " · " +
+      esc(this.tr("Model reference, not measured vehicle data")) +
+      "</p>" +
+      reference.values
+        .map(
+          ([label, value, unit]) =>
+            '<div class="status-row"><span>' +
+            esc(this.tr(label)) +
+            '</span><span class="status-value">' +
+            esc(value.toLocaleString(locale) + " " + unit) +
+            "</span></div>",
+        )
+        .join("") +
+      '<div class="actions"><a href="' +
+      esc(reference.source) +
+      '" target="_blank" rel="noopener noreferrer">' +
+      esc(this.tr("Audi source")) +
+      " ↗</a></div></section>"
     );
   }
   officialDocuments(maintenance = false) {
@@ -1800,6 +1773,18 @@ class AudiVehiclePanel extends HTMLElement {
           label,
           label === "Owner's Manual" ? this.manualURL() : url,
         ]);
+    const reference = this.publicModelReference();
+    if (reference) {
+      const language = this.userLanguage().split("-")[0];
+      links.push([
+        "Rescue sheet (PDF)",
+        Object.hasOwn(reference.rescue, language)
+          ? reference.rescue[language]
+          : reference.rescue.en,
+      ]);
+      if (!maintenance)
+        links.push(["Technical model information", reference.modelDocument]);
+    }
     return (
       "<section><h2>" +
       esc(
@@ -1832,9 +1817,7 @@ class AudiVehiclePanel extends HTMLElement {
     );
   }
   manualURL() {
-    const language = String(this._hass?.language || "en")
-      .toLowerCase()
-      .replace("_", "-");
+    const language = this.userLanguage();
     const locale = {
       nl: "nl_NL",
       "nl-nl": "nl_NL",
@@ -1848,7 +1831,16 @@ class AudiVehiclePanel extends HTMLElement {
       en: "en_GB",
       "en-gb": "en_GB",
     }[language];
-    return "https://ownersmanual.audi.com/" + (locale ? "home/" + locale : "");
+    const vin = this.vehicleVIN();
+    if (!vin || !locale)
+      return (
+        "https://ownersmanual.audi.com/" + (locale ? "home/" + locale : "")
+      );
+    const url = new URL("https://ownersmanual.audi.com/web/rdw/start");
+    url.searchParams.set("cid", btoa(vin));
+    url.searchParams.set("language", locale);
+    url.searchParams.set("origin", "GPSR");
+    return url.href;
   }
   hasConfiguredDealer() {
     const state = this.reading("sensor.local_dealer");
@@ -2999,7 +2991,8 @@ class AudiVehiclePanel extends HTMLElement {
           if (dealer) used.add(dealer.entity_id);
         }
         if (this.tab === "Vehicle & Documents")
-          body += this.identityDetails(modelState, used);
+          body +=
+            this.identityDetails(modelState, used) + this.publicReferenceHTML();
         if (this.tab === "Trips & Consumption") {
           const history = this.row("sensor.trip_history");
           if (history) used.add(history.entity_id);
@@ -3028,10 +3021,7 @@ class AudiVehiclePanel extends HTMLElement {
         body += this.timersHTML();
       if (this.tab === "Service & Health")
         body +=
-          this.healthHTML() +
-          this.serviceHTML() +
-          this.myaudiHTML() +
-          this.officialDocuments(true);
+          this.healthHTML() + this.serviceHTML() + this.officialDocuments(true);
       if (this.tab === "Vehicle & Documents") body += this.ownershipHTML();
       const remaining = rows.filter((row) => !used.has(row.entity_id));
       let additional = "";
@@ -3056,8 +3046,7 @@ class AudiVehiclePanel extends HTMLElement {
             : "") +
           "</section>";
       }
-      if (this.tab === "Vehicle & Documents")
-        body += this.myaudiHTML() + this.officialDocuments();
+      if (this.tab === "Vehicle & Documents") body += this.officialDocuments();
       if (this.tab === "Settings") {
         const shortcuts = [
           ["Charging", "Charging"],

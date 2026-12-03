@@ -121,6 +121,8 @@ def test_ha_entity_ids_survive_v2_to_v3_for_same_vehicle():
             {"id": attr_id, "entity_key": entity_key, "capability": "vehicle_status"},
         )
         assert entity.unique_id == entity_unique_id(car, "sensor", entity_key)
+        assert entity.device_info["serial_number"] == car.vin.upper()
+        assert entity.device_info["identifiers"] == {("audiconnect", car.vin.lower())}
 
 
 def test_v2_source_remains_unmodified_and_v3_owns_categories():

@@ -192,16 +192,7 @@ async def test_import_diagnostics_isolated_and_contains_no_vehicle_identity():
     assert VIN not in exported
     assert "Bearer" not in exported
     assert "requestID" not in exported
-    engine.auth.myaudi_connection_failure = {
-        "stage": "session_check",
-        "reason": "http_rejected",
-        "http_status": 403,
-    }
-    assert engine.diagnostics()["myaudi"] == {
-        "configured": False,
-        "last_connect_failure": engine.auth.myaudi_connection_failure,
-        "evidence_scope": "current_runtime_options_flow",
-    }
+    assert "myaudi" not in engine.diagnostics()
 
 
 def test_nickname_cannot_spoof_manufacturer_q8_context():

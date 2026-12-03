@@ -26,6 +26,7 @@ vm.runInNewContext(
   {
     HTMLElement: FakeElement,
     URL,
+    btoa,
     window: { confirm: () => true },
     CustomEvent: class {
       constructor(name, options) {
@@ -1154,4 +1155,112 @@ test("clicking native entity values opens Home Assistant more-info only", () => 
     },
   });
   assert.equal(panel.event, null);
+});
+
+test("selected authorized vehicle manual uses Base64 VIN and HA locale", () => {
+  const { panel, calls } = fixture();
+  const vin = "WAUZZZ4M0MD123456";
+  panel.current().vin = vin.toLowerCase();
+  panel._hass.user.is_admin = true;
+  for (const [language, locale] of [
+    ["nl-BE", "nl_NL"],
+    ["en", "en_GB"],
+    ["fr-BE", "fr_FR"],
+    ["de-AT", "de_DE"],
+  ]) {
+    panel._hass.language = language;
+    const url = new URL(panel.manualURL());
+    assert.equal(url.origin, "https://ownersmanual.audi.com");
+    assert.equal(url.pathname, "/web/rdw/start");
+    assert.equal(atob(url.searchParams.get("cid")), vin);
+    assert.equal(url.searchParams.get("language"), locale);
+    assert.equal(url.searchParams.get("origin"), "GPSR");
+    for (const maintenance of [true, false]) {
+      assert.match(
+        panel.officialDocuments(maintenance),
+        /\/web\/rdw\/start\?cid=/,
+      );
+    }
+  }
+  const html = panel.identityDetails(panel.reading("sensor.model"), new Set());
+  assert.match(html, new RegExp(vin));
+  assert.match(panel.identityDetails(undefined, new Set()), new RegExp(vin));
+  panel.current().vin = "invalid";
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/home/de_DE");
+  panel.current().vin = vin;
+  panel._hass.language = "en-US";
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/");
+  panel._hass.language = "nl_BE";
+  panel._hass.user.is_admin = false;
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/home/nl_NL");
+  assert.doesNotMatch(
+    panel.identityDetails(panel.reading("sensor.model"), new Set()),
+    new RegExp(vin),
+  );
+  panel._hass.user.is_admin = true;
+  panel.revalidating = true;
+  assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/home/nl_NL");
+  assert.equal(calls.length, 0);
+});
+
+test("public model reference is scoped, localized and separate from live data", () => {
+  const { panel, calls } = fixture();
+  const state = panel._hass.states["sensor.model"];
+  state.state = "Audi Q8 TFSI e 55 TFSI e quattro 290(394) kW(PS) tiptronic";
+  state.attributes = {
+    presentation_source: "manufacturer",
+    model_year: "2025",
+  };
+  panel._hass.language = "nl_BE";
+  panel.tab = "Vehicle & Documents";
+  panel.render();
+  assert.match(panel.shadowRoot.innerHTML, /Fabrikantspecificaties/);
+  assert.match(panel.shadowRoot.innerHTML, /25,9 kWh/);
+  assert.match(panel.shadowRoot.innerHTML, /22 kWh/);
+  assert.match(panel.shadowRoot.innerHTML, /7,4 kW/);
+  assert.match(panel.shadowRoot.innerHTML, /225 min/);
+  assert.match(panel.shadowRoot.innerHTML, /geen gemeten voertuiggegevens/);
+  assert.match(panel.shadowRoot.innerHTML, /Hybrid_NL\.pdf/);
+  assert.match(panel.officialDocuments(true), /Hybrid_NL\.pdf/);
+  for (const [language, code] of [
+    ["fr-BE", "FR"],
+    ["de-AT", "DE"],
+    ["en-GB", "EN"],
+    ["es", "EN"],
+    ["constructor", "EN"],
+  ]) {
+    panel._hass.language = language;
+    assert.ok(panel.officialDocuments().includes("Hybrid_" + code + ".pdf"));
+  }
+  state.state = "Audi Q8 60 TFSI e quattro";
+  assert.ok(panel.publicReferenceHTML());
+  for (const name of [
+    "Audi Q8",
+    "Audi Q8 e-tron",
+    "Audi Q7 55 TFSI e quattro",
+    "unknown",
+    "unavailable",
+  ]) {
+    state.state = name;
+    assert.equal(panel.publicReferenceHTML(), "");
+    assert.doesNotMatch(panel.officialDocuments(), /Hybrid_.*\.pdf/);
+  }
+  state.state = "Audi Q8 55 TFSI e quattro";
+  for (const year of ["2024", "2022", "2026", ""]) {
+    state.attributes.model_year = year;
+    assert.equal(panel.publicReferenceHTML(), "");
+  }
+  state.attributes.model_year = "2025";
+  state.attributes.presentation_source = "ha_registry_last_known";
+  assert.equal(panel.publicReferenceHTML(), "");
+  state.attributes.presentation_source = "manufacturer";
+  panel.current().entities = [lock, target];
+  assert.equal(panel.publicReferenceHTML(), "");
+  panel.current().entities.push(model);
+  panel._hass.connected = false;
+  assert.equal(panel.publicReferenceHTML(), "");
+  panel._hass.connected = true;
+  panel.revalidating = true;
+  assert.equal(panel.publicReferenceHTML(), "");
+  assert.equal(calls.length, 0);
 });

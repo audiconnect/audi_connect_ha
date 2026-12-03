@@ -59,6 +59,7 @@ def redaction_context(entry, auth):
         for key in (
             "v3_data_act_email",
             "v3_data_act_password",
+            # Also mask credentials from entries not yet cleaned during setup.
             "v3_myaudi_email",
             "v3_myaudi_password",
         )
@@ -141,31 +142,6 @@ class V3Auth:
                 self.data_act_client = DataActClient(
                     self._data_act_owned_session, login=login.authenticate
                 )
-
-        self.myaudi_client = None
-        self.myaudi_connection_failure = None
-        self._myaudi_session = None
-        options = getattr(entry, "options", {})
-        if (
-            options.get("v3_myaudi_enabled")
-            and options.get("v3_myaudi_email")
-            and options.get("v3_myaudi_password")
-        ):
-            from aiohttp import ClientSession, CookieJar
-            from .myaudi import MyAudiPortal
-
-            self._myaudi_session = ClientSession(cookie_jar=CookieJar())
-            self.myaudi_client = MyAudiPortal(
-                self._myaudi_session,
-                options["v3_myaudi_email"],
-                options["v3_myaudi_password"],
-            )
-
-    async def async_close_myaudi(self):
-        self.myaudi_client = None
-        if self._myaudi_session is not None:
-            await self._myaudi_session.close()
-            self._myaudi_session = None
 
     async def async_close_data_act(self):
         if self._data_act_owned_session is not None:

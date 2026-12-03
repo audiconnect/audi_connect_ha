@@ -774,5 +774,47 @@
   ],
   "readyForCharging": ["Klaar om te laden", "Prêt à charger", "Ladebereit"],
   "charging": ["Laden", "Recharge en cours", "Lädt"],
-  "completed": ["Voltooid", "Terminé", "Abgeschlossen"]
+  "completed": ["Voltooid", "Terminé", "Abgeschlossen"],
+  "Manufacturer specifications": [
+    "Fabrikantspecificaties",
+    "Caractéristiques constructeur",
+    "Herstellerspezifikationen"
+  ],
+  "Model reference, not measured vehicle data": [
+    "Modelreferentie, geen gemeten voertuiggegevens",
+    "Référence du modèle, pas des données mesurées",
+    "Modellreferenz, keine gemessenen Fahrzeugdaten"
+  ],
+  "Gross battery capacity": [
+    "Bruto batterijcapaciteit",
+    "Capacité brute de la batterie",
+    "Brutto-Batteriekapazität"
+  ],
+  "Net battery capacity": [
+    "Netto batterijcapaciteit",
+    "Capacité nette de la batterie",
+    "Netto-Batteriekapazität"
+  ],
+  "Maximum AC charging power": [
+    "Maximaal AC-laadvermogen",
+    "Puissance de recharge CA maximale",
+    "Maximale AC-Ladeleistung"
+  ],
+  "Nominal full charging time": [
+    "Nominale volledige laadtijd",
+    "Durée nominale de recharge complète",
+    "Nominelle Vollladezeit"
+  ],
+  "Engine displacement": ["Cilinderinhoud", "Cylindrée", "Hubraum"],
+  "Audi source": ["Audi-bron", "Source Audi", "Audi-Quelle"],
+  "Rescue sheet (PDF)": [
+    "Reddingskaart (PDF)",
+    "Fiche de secours (PDF)",
+    "Rettungsdatenblatt (PDF)"
+  ],
+  "Technical model information": [
+    "Technische modelinformatie",
+    "Informations techniques du modèle",
+    "Technische Modellinformationen"
+  ]
 }

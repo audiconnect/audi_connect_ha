@@ -240,6 +240,7 @@ class V3BaseEntity(CoordinatorEntity[V3CleanCoordinator]):
             manufacturer="Audi",
             name=self.vehicle.name,
             model=name or None,
+            serial_number=self.vehicle.vin.upper(),
         )
 
 

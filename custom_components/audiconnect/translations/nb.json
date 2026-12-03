@@ -105,8 +105,7 @@
         "description": "{data_act_status}",
         "menu_options": {
           "data_act": "EU Data Act",
-          "reverse_geocoding": "Omvendt geokoding",
-          "myaudi": "myAudi (Belgia, eksperimentell)"
+          "reverse_geocoding": "Omvendt geokoding"
         }
       },
       "advanced": {
@@ -188,27 +187,11 @@
         "data": {
           "action": "Tilkobling"
         }
-      },
-      "myaudi": {
-        "title": "myAudi",
-        "description": "{status}\n\nKoble til eller fra den valgfrie belgiske myAudi-nettøkten.",
-        "data": {
-          "action": "Tilkobling"
-        }
-      },
-      "myaudi_credentials": {
-        "title": "Koble til myAudi",
-        "description": "Bekreft Audi ID-innlogging og et samsvarende kjøretøy. Belgisk nederlandskspråklig portal. Påloggingsinformasjon lagres lokalt i Home Assistant.\n\n{failure}",
-        "data": {
-          "email": "Audi ID e-post",
-          "password": "Passord"
-        }
       }
     },
     "error": {
       "invalid_stop_recovery_settings": "Angi hele tall innenfor de viste grensene.",
-      "invalid_scan_interval": "Angi et gyldig oppdateringsintervall.",
-      "myaudi_unavailable": "myAudi-innlogging eller kjøretøykontroll mislyktes."
+      "invalid_scan_interval": "Angi et gyldig oppdateringsintervall."
     }
   },
   "selector": {
