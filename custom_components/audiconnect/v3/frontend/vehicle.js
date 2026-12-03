@@ -253,6 +253,7 @@ nav button[aria-pressed=true]{background:var(--primary-text-color);color:var(--p
 .status-row{display:flex;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid var(--divider-color);border-radius:0;text-align:left;padding:11px 0;background:transparent}
 .status-row:last-child{border:0}.status-value{margin-left:auto;text-align:right;overflow-wrap:anywhere;min-width:0}.status-value small{display:block}
 .total-range{color:var(--secondary-text-color);font-size:.9rem}
+.entity-value{border:0;background:transparent;padding:0;min-height:0;text-align:inherit;max-width:100%;overflow-wrap:anywhere}.entity-value:hover{text-decoration:underline}
 .shortcuts{display:flex;flex-wrap:wrap;gap:8px}.shortcuts button{flex:1 1 70px;min-width:0}
 .shortcuts button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;padding:14px 8px;border:1px solid var(--divider-color);background:var(--card-background-color);overflow-wrap:anywhere}
 .shortcuts ha-icon{--mdc-icon-size:26px}
@@ -1101,6 +1102,17 @@ class AudiVehiclePanel extends HTMLElement {
       })
       .join("");
   }
+  detailButton(row, content, className) {
+    return row
+      ? '<button class="' +
+          className +
+          '" data-entity="' +
+          esc(row.entity_id) +
+          '" data-details>' +
+          content +
+          "</button>"
+      : content;
+  }
   reading(key) {
     const row = this.row(key);
     return row ? this.state(row) : undefined;
@@ -1117,8 +1129,8 @@ class AudiVehiclePanel extends HTMLElement {
       );
     });
     if (slots.length !== 1) return undefined;
-    const range = this.reading("sensor." + slots[0] + "_engine_range");
-    return available(range) ? range : undefined;
+    const row = this.row("sensor." + slots[0] + "_engine_range");
+    return row && available(this.state(row)) ? row : undefined;
   }
   energyCards() {
     const cards = [
@@ -1129,7 +1141,8 @@ class AudiVehiclePanel extends HTMLElement {
       .filter(([key]) => this.row(key))
       .map(([key, label, role, icon]) => {
         const state = this.reading(key);
-        const range = this.roleRange(role);
+        const rangeRow = this.roleRange(role);
+        const range = rangeRow && this.state(rangeRow);
         const n = Number(state?.state);
         const pct =
           available(state) &&
@@ -1144,21 +1157,28 @@ class AudiVehiclePanel extends HTMLElement {
           icon +
           '"></ha-icon> ' +
           esc(this.tr(label)) +
-          "</span><strong>" +
-          esc(this.display(state)) +
-          "</strong>" +
+          "</span>" +
+          this.detailButton(
+            this.row(key),
+            "<strong>" + esc(this.display(state)) + "</strong>",
+            "entity-value",
+          ) +
           (pct
             ? '<div class="meter"><span style="width:' + n + '%"></span></div>'
             : "") +
           (range
-            ? "<small>" +
-              esc(this.display(range)) +
-              " " +
-              esc(this.tr(role + " range")) +
-              (this.observationLabel(range)
-                ? " · " + esc(this.observationLabel(range))
-                : "") +
-              "</small>"
+            ? this.detailButton(
+                rangeRow,
+                "<small>" +
+                  esc(this.display(range)) +
+                  " " +
+                  esc(this.tr(role + " range")) +
+                  (this.observationLabel(range)
+                    ? " · " + esc(this.observationLabel(range))
+                    : "") +
+                  "</small>",
+                "entity-value",
+              )
             : "") +
           (this.observationLabel(state)
             ? "<small>" + esc(this.observationLabel(state)) + "</small>"
@@ -1171,14 +1191,16 @@ class AudiVehiclePanel extends HTMLElement {
     return (
       (html ? '<div class="energy-grid">' + html + "</div>" : "") +
       (available(range)
-        ? '<p class="total-range">' +
-          esc(this.tr("Total range")) +
-          " · " +
-          esc(this.display(range)) +
-          (this.observationLabel(range)
-            ? " · " + esc(this.observationLabel(range))
-            : "") +
-          "</p>"
+        ? this.detailButton(
+            this.row("sensor.range"),
+            esc(this.tr("Total range")) +
+              " · " +
+              esc(this.display(range)) +
+              (this.observationLabel(range)
+                ? " · " + esc(this.observationLabel(range))
+                : ""),
+            "entity-value total-range",
+          )
         : "")
     );
   }
@@ -1300,7 +1322,6 @@ class AudiVehiclePanel extends HTMLElement {
           : "sensor.door_status",
         "Doors",
         "mdi:car-door",
-        "Access & Security",
       ],
       [
         this.row("binary_sensor.any_window_open")
@@ -1308,28 +1329,26 @@ class AudiVehiclePanel extends HTMLElement {
           : "sensor.window_status",
         "Windows",
         "mdi:car-door",
-        "Access & Security",
       ],
-      ["lock.lock", "Lock", "mdi:lock-outline", "Access & Security"],
-      ["sensor.charging_state", "Charging", "mdi:ev-plug-type2", "Charging"],
-      ["sensor.climatisation_state", "Climate", "mdi:fan", "Climate"],
-      ["sensor.parked_in", "Location", "mdi:map-marker-outline", "Location"],
-      ["sensor.mileage", "Odometer", "mdi:gauge", "Vehicle & Documents"],
+      ["lock.lock", "Lock", "mdi:lock-outline"],
+      ["sensor.charging_state", "Charging", "mdi:ev-plug-type2"],
+      ["sensor.climatisation_state", "Climate", "mdi:fan"],
+      ["sensor.parked_in", "Location", "mdi:map-marker-outline"],
+      ["sensor.mileage", "Odometer", "mdi:gauge"],
       [
         "binary_sensor.integration_problem",
         "Integration status",
         "mdi:cloud-alert",
-        "Vehicle & Documents",
       ],
     ];
     const rows = entries
       .filter(([key]) => this.row(key))
-      .map(([key, label, icon, tab]) => {
+      .map(([key, label, icon]) => {
         const state = this.reading(key);
         return (
-          '<button class="status-row" data-tab="' +
-          esc(tab) +
-          '"><ha-icon icon="' +
+          '<button class="status-row" data-entity="' +
+          esc(this.row(key).entity_id) +
+          '" data-details><ha-icon icon="' +
           icon +
           '"></ha-icon><span>' +
           esc(this.tr(label)) +
@@ -1351,7 +1370,9 @@ class AudiVehiclePanel extends HTMLElement {
     const serviceHtml = this.row("sensor.service_overview")
       ? '<section class="status-card"><h2>' +
         esc(this.tr("Service & maintenance")) +
-        '</h2><button class="status-row" data-tab="Service &amp; Health"><ha-icon icon="mdi:wrench-outline"></ha-icon><span>' +
+        '</h2><button class="status-row" data-entity="' +
+        esc(this.row("sensor.service_overview").entity_id) +
+        '" data-details><ha-icon icon="mdi:wrench-outline"></ha-icon><span>' +
         esc(this.tr("Maintenance")) +
         '</span><span class="status-value">' +
         esc(this.display(service)) +
@@ -1753,21 +1774,20 @@ class AudiVehiclePanel extends HTMLElement {
       esc(this.tr("Manufacturer identity")) +
       "</h2>" +
       details
-        .map(
-          ([label, value, evidence]) =>
-            '<div class="status-row"><span>' +
-            esc(label) +
-            '</span><span class="status-value">' +
-            esc(value) +
-            (evidence ? "<small>" + esc(evidence) + "</small>" : "") +
-            "</span></div>",
+        .map(([label, value, evidence]) =>
+          this.detailButton(
+            row,
+            "<span>" +
+              esc(label) +
+              '</span><span class="status-value">' +
+              esc(value) +
+              (evidence ? "<small>" + esc(evidence) + "</small>" : "") +
+              "</span>",
+            "status-row",
+          ),
         )
         .join("") +
-      '<button data-entity="' +
-      esc(row.entity_id) +
-      '" data-details>' +
-      esc(this.tr("More details")) +
-      "</button></section>"
+      "</section>"
     );
   }
   officialDocuments(maintenance = false) {
@@ -2029,11 +2049,6 @@ class AudiVehiclePanel extends HTMLElement {
   }
   chargingPanel(rows = [], used = new Set()) {
     const battery = this.reading("sensor.state_of_charge");
-    const state = this.reading("sensor.charging_state");
-    const plug = this.reading("binary_sensor.plug_state");
-    const power = this.reading("sensor.charging_power");
-    const eta = this.reading("sensor.remaining_charging_time");
-    const complete = this.reading("sensor.charging_complete_time");
     const control = this.row("switch.charging");
     const switchActions = control
       ? actionsFor(control, this.state(control))
@@ -2065,12 +2080,14 @@ class AudiVehiclePanel extends HTMLElement {
       n >= 0 &&
       n <= 100;
     const fields = [
-      ["Charging status", state],
-      ["Plug", plug],
-      ["Charging power", power],
-      ["Time remaining", eta],
-      ["Estimated completion", complete],
-    ].filter(([, s]) => s);
+      ["Charging status", "sensor.charging_state"],
+      ["Plug", "binary_sensor.plug_state"],
+      ["Charging power", "sensor.charging_power"],
+      ["Time remaining", "sensor.remaining_charging_time"],
+      ["Estimated completion", "sensor.charging_complete_time"],
+    ]
+      .map(([label, key]) => [this.tr(label), this.row(key)])
+      .filter(([, row]) => row && this.state(row));
     const details = this.ordered(rows, [
       "sensor.active_charging_profile_name",
       "sensor.charging_mode",
@@ -2085,15 +2102,19 @@ class AudiVehiclePanel extends HTMLElement {
     ]);
     const settings = rows.filter((row) => /^(number|select)\./.test(row.key));
     for (const row of [...details, ...settings]) used.add(row.entity_id);
-    const range = this.roleRange("electric");
+    const rangeRow = this.roleRange("electric");
+    const range = rangeRow && this.state(rangeRow);
     return (
       '<section class="status-card charge-panel"><h2>' +
       esc(this.tr("Charging")) +
       "</h2>" +
       (battery
-        ? '<div class="charge-level"><strong>' +
-          esc(this.display(battery)) +
-          "</strong>" +
+        ? '<div class="charge-level">' +
+          this.detailButton(
+            this.row("sensor.state_of_charge"),
+            "<strong>" + esc(this.display(battery)) + "</strong>",
+            "entity-value",
+          ) +
           (this.observationLabel(battery)
             ? "<small>" + esc(this.observationLabel(battery)) + "</small>"
             : "") +
@@ -2103,30 +2124,33 @@ class AudiVehiclePanel extends HTMLElement {
           "</div>"
         : "") +
       (range
-        ? '<p class="total-range">' +
-          esc(this.tr("electric range")) +
-          " · " +
-          esc(this.display(range)) +
-          (this.observationLabel(range)
-            ? " · " + esc(this.observationLabel(range))
-            : "") +
-          "</p>"
+        ? this.detailButton(
+            rangeRow,
+            esc(this.tr("electric range")) +
+              " · " +
+              esc(this.display(range)) +
+              (this.observationLabel(range)
+                ? " · " + esc(this.observationLabel(range))
+                : ""),
+            "entity-value total-range",
+          )
         : "") +
-      [
-        ...fields,
-        ...details.map((row) => [this.entityLabel(row), this.state(row)]),
-      ]
-        .map(
-          ([label, s]) =>
-            '<div class="status-row"><span>' +
-            esc(this.tr(label)) +
-            '</span><span class="status-value">' +
-            esc(this.display(s)) +
-            (this.observationLabel(s)
-              ? "<small>" + esc(this.observationLabel(s)) + "</small>"
-              : "") +
-            "</span></div>",
-        )
+      [...fields, ...details.map((row) => [this.entityLabel(row), row])]
+        .map(([label, row]) => {
+          const state = this.state(row);
+          return this.detailButton(
+            row,
+            "<span>" +
+              esc(label) +
+              '</span><span class="status-value">' +
+              esc(this.display(state)) +
+              (this.observationLabel(state)
+                ? "<small>" + esc(this.observationLabel(state)) + "</small>"
+                : "") +
+              "</span>",
+            "status-row",
+          );
+        })
         .join("") +
       (actions ? '<div class="actions">' + actions + "</div>" : "") +
       this.commandFeedback(
@@ -2846,8 +2870,12 @@ class AudiVehiclePanel extends HTMLElement {
       const status = [movingLabel, lockLabel].filter(Boolean).join(" · ");
       body =
         '<section class="hero"><div class="hero-head"><div><h1>' +
-        esc(
-          available(modelState) ? this.modelLabel(modelState) : vehicle.name,
+        this.detailButton(
+          model,
+          esc(
+            available(modelState) ? this.modelLabel(modelState) : vehicle.name,
+          ),
+          "entity-value",
         ) +
         "</h1><p>" +
         esc(

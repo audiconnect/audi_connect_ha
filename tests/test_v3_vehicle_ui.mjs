@@ -1012,7 +1012,7 @@ test("manufacturer identity presents independent model year capture without dupl
   assert.match(html, /2025/);
   assert.match(html, /2026/);
   assert.match(html, /2022/);
-  assert.equal((html.match(/data-entity="sensor.model"/g) || []).length, 1);
+  assert.equal((html.match(/data-entity="sensor.model"/g) || []).length, 3);
   delete panel._hass.states["sensor.model"].attributes.year_observed_at;
   assert.match(
     panel.identityDetails(panel.reading("sensor.model"), new Set()),
@@ -1048,7 +1048,7 @@ test("independent model year stays visible without a confirmed model", () => {
   assert.match(html, /Manufacturer identity/);
   assert.match(html, /2022/);
   assert.match(html, /Identity not confirmed/);
-  assert.equal((html.match(/data-entity="sensor.model"/g) || []).length, 1);
+  assert.equal((html.match(/data-entity="sensor.model"/g) || []).length, 3);
   const state = panel._hass.states["sensor.model"];
   state.state = "unavailable";
   assert.equal(panel.identityDetails(state, new Set()), "");
@@ -1127,4 +1127,31 @@ test("manufacturer wording is cleaned only for presentation", () => {
   );
   assert.equal(state.state, raw);
   assert.equal(panel.modelLabel({ state: raw, attributes: {} }), raw);
+});
+
+test("clicking native entity values opens Home Assistant more-info only", () => {
+  const { panel, calls } = fixture();
+  panel.tab = "Vehicle & Documents";
+  panel.render();
+  assert.match(
+    panel.identityDetails(panel.reading("sensor.model"), new Set()),
+    /<button class="status-row" data-entity="sensor.model" data-details>/,
+  );
+  for (const row of [model, lock, target]) {
+    panel.click({
+      target: {
+        closest: () => ({ dataset: { entity: row.entity_id, details: "" } }),
+      },
+    });
+    assert.equal(panel.event.type, "hass-more-info");
+    assert.equal(panel.event.detail.entityId, row.entity_id);
+  }
+  assert.equal(calls.length, 0);
+  panel.event = null;
+  panel.click({
+    target: {
+      closest: () => ({ dataset: { entity: "sensor.other", details: "" } }),
+    },
+  });
+  assert.equal(panel.event, null);
 });
