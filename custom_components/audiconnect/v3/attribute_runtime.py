@@ -411,6 +411,8 @@ def _retain_history(selected, previous, incoming, now):
 
 def _same_observation_value(previous, row):
     """A timer clock anchor is not a change to the captured schedule."""
+    from .structured_details import TIMER_DETAIL_PATHS
+
     left, right = previous.get("value"), row.get("value")
     if type(left) is not type(right):
         return False
@@ -420,14 +422,7 @@ def _same_observation_value(previous, row):
         previous.get("family") != "cariad"
         or row.get("family") != "cariad"
         or previous.get("path") != row.get("path")
-        or row.get("path")
-        not in (
-            "chargingTimers.chargingTimersStatus.value",
-            "climatisationTimers.climatisationTimersStatus.value",
-            "climatisationTimers.activeVentilationTimersStatus.value",
-            "departureTimers.chargingTimersStatus.value",
-            "departureTimers.climatisationTimersStatus.value",
-        )
+        or row.get("path") not in TIMER_DETAIL_PATHS.values()
         or not isinstance(left, dict)
         or not isinstance(right, dict)
     ):
@@ -516,6 +511,10 @@ def _merge_observation(previous, row, now):
         "reason": "conflicting_source_values",
         "fresh": False,
     }
+    from .structured_details import timer_conflict_fields
+
+    if (fields := timer_conflict_fields(previous, row)) is not None:
+        conflict["timer_conflict_fields"] = fields
     return _retain_history(conflict, previous, row, now)
 
 

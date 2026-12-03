@@ -140,12 +140,17 @@ const DOCS = [
 const PUBLIC_MODEL_REFERENCES = [
   {
     model:
-      /^(?:audi )?q8(?: suv)? (?:tfsi e|(?:55|60) tfsi e)(?: quattro)?(?: (?:290|360)\s*\(\s*(?:394|490)\s*\) kw\(ps\) tiptronic)?$/i,
+      /^(?:audi )?q8(?: suv)? (?:tfsi e|(?:55|60) tfsi e)(?: quattro)?(?: (?:290|360)\s*\(\s*(?:394|490)\s*\) kw\(ps\))?(?: tiptronic)?$/i,
     years: ["2025"],
     title: "Audi Q8 TFSI e",
     source:
       "https://www.audi.com/en/media-releases/maximum-efficiency-in-ample-space-the-new-audi-q7-tfsi-e-quattro-and-q8-tfsi-e-quattro-16001",
     modelDocument: "https://www.audi.com/en/audi-q8-tfsi-e-quattro-15964",
+    assembly: {
+      location: "Bratislava, Slovakia",
+      source:
+        "https://www.audi.com/en/audi-in-slovakia-bratislava-5537/profile-of-location-14530",
+    },
     rescue: {
       nl: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_NL.pdf",
       fr: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_FR.pdf",
@@ -1756,6 +1761,15 @@ class AudiVehiclePanel extends HTMLElement {
             "</span></div>",
         )
         .join("") +
+      (reference.assembly
+        ? '<div class="status-row"><span>' +
+          esc(this.tr("Model series assembly location")) +
+          '</span><span class="status-value"><a href="' +
+          esc(reference.assembly.source) +
+          '" target="_blank" rel="noopener noreferrer">' +
+          esc(this.tr(reference.assembly.location)) +
+          " ↗</a></span></div>"
+        : "") +
       '<div class="actions"><a href="' +
       esc(reference.source) +
       '" target="_blank" rel="noopener noreferrer">' +

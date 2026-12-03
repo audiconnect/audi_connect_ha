@@ -589,3 +589,30 @@ def test_range_diagnostics_keep_alternative_values_and_units():
     assert (
         report["range_projections"][0]["selected_attribute"] == "measuredElectricRange"
     )
+
+
+def test_timer_conflict_diagnostics_are_allowlisted_and_not_restored_values():
+    from custom_components.audiconnect.v3.capability_status import diagnostic_telemetry
+
+    car, profile = _fixture()
+    car.readings["climate_timers_detail"] = {
+        "family": "cariad",
+        "status": "invalid_value",
+        "reason": "conflicting_source_values",
+        "timer_conflict_fields": ["private-schedule", "enabled"],
+    }
+    car.readings["charging_timers_detail"] = {
+        "family": "cariad",
+        "status": "invalid_value",
+        "reason": "conflicting_source_values",
+    }
+    car.readings["departure_climate_timers_detail"] = {
+        "family": "eu_data_act",
+        "reason": "conflicting_source_values",
+    }
+    report = diagnostic_telemetry(car, profile.registry)
+    assert report["timer_conflicts"] == [
+        {"detail": "charging_timers_detail", "captured": None, "changed_fields": None},
+        {"detail": "climate_timers_detail", "captured": None, "changed_fields": None},
+    ]
+    assert "private-schedule" not in json.dumps(report)

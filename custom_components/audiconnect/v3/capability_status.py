@@ -1624,6 +1624,35 @@ def diagnostic_request_queue(vehicle):
     return queues
 
 
+def diagnostic_timer_conflicts(vehicle):
+    """Bounded field-name evidence for current native timer conflicts."""
+    from .attribute_runtime import _capture_in_utc
+    from .structured_details import TIMER_CONFLICT_FIELDS, TIMER_DETAIL_PATHS
+
+    conflicts = []
+    for ident in TIMER_DETAIL_PATHS:
+        row = vehicle.readings.get(ident, {})
+        if (
+            row.get("family") != "cariad"
+            or row.get("reason") != "conflicting_source_values"
+        ):
+            continue
+        fields = row.get("timer_conflict_fields")
+        valid = isinstance(fields, list) and all(
+            isinstance(field, str) and field in TIMER_CONFLICT_FIELDS
+            for field in fields
+        )
+        captured = _capture_in_utc(row.get("captured"))
+        conflicts.append(
+            {
+                "detail": ident,
+                "captured": captured.isoformat() if captured else None,
+                "changed_fields": sorted(set(fields)) if valid else None,
+            }
+        )
+    return conflicts
+
+
 def diagnostic_telemetry(vehicle, registry):
     """Read-only current/retained candidates and canonical SOC selection."""
     from .attribute_runtime import _capture_in_utc
@@ -1752,6 +1781,7 @@ def diagnostic_telemetry(vehicle, registry):
     return {
         "attributes": rows,
         "request_queue": diagnostic_request_queue(vehicle),
+        "timer_conflicts": diagnostic_timer_conflicts(vehicle),
         "range_projections": [
             {
                 "entity_attribute": attribute,

@@ -1232,11 +1232,24 @@ test("public model reference is scoped, localized and separate from live data", 
     panel._hass.language = language;
     assert.ok(panel.officialDocuments().includes("Hybrid_" + code + ".pdf"));
   }
+  state.state = "Audi Q8 SUV TFSI e 55 TFSI e quattro tiptronic";
+  state.attributes.identity_restored = true;
+  panel._hass.language = "nl_BE";
+  panel.render();
+  assert.match(panel.shadowRoot.innerHTML, /25,9 kWh/);
+  assert.match(panel.shadowRoot.innerHTML, /Bratislava, Slowakije/);
+  assert.match(panel.shadowRoot.innerHTML, /Assemblageplaats modelreeks/);
+  assert.match(panel.shadowRoot.innerHTML, /profile-of-location-14530/);
+  assert.match(panel.shadowRoot.innerHTML, /Hybrid_NL\.pdf/);
+  state.state = "Audi Q8 SUV 55 TFSI e quattro tiptronic";
+  assert.ok(panel.publicReferenceHTML());
   state.state = "Audi Q8 60 TFSI e quattro";
   assert.ok(panel.publicReferenceHTML());
   for (const name of [
     "Audi Q8",
     "Audi Q8 e-tron",
+    "Audi Q8 SUV 55 TFSI quattro tiptronic",
+    "Audi Q8 SUV 55 TFSI e quattro tiptronic unknown",
     "Audi Q7 55 TFSI e quattro",
     "unknown",
     "unavailable",
