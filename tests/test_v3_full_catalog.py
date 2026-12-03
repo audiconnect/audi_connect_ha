@@ -114,3 +114,34 @@ def test_read_family_priority_is_central_and_command_routes_are_unchanged():
         model.resolve("access", "lock", VehicleContext(auth="auth0"))["operation"]
         == "cariad.access.lock"
     )
+
+
+def test_battery_health_is_explicit_schema_discovery_not_a_poll_or_control():
+    from custom_components.audiconnect.v3.historical_catalog import V2_JOBS
+
+    model = CapabilityRegistry.from_json_file(FULL)
+    ident = "cariad.status.batteryHealthState"
+    operation = model.operations[ident]
+    assert (
+        ident
+        in model.resolve("charging", "status", VehicleContext(auth="auth0"))[
+            "available_operations"
+        ]
+    )
+    assert operation["method"] == "GET"
+    assert operation["delivery"] == "manual"
+    assert "batteryHealthState" not in V2_JOBS
+    assert model.extract(
+        ident, {"batteryHealthState": {"stateOfHealth": {"error": {"code": 4112}}}}
+    ) == (None, None)
+    assert (
+        model.extract(
+            ident,
+            {
+                "batteryHealthState": {
+                    "stateOfHealth": {"value": {"ubeIndicator_pct": 93}}
+                }
+            },
+        )[0]
+        == 93
+    )

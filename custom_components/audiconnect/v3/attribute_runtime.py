@@ -770,7 +770,9 @@ def normalize_attribute_value(definition, value, conversion):
             and len(value) <= 32
             and all(isinstance(mode, str) and len(mode) <= 80 for mode in value)
         ):
-            return value, None
+            # Advertised options are an unordered set, not an ordered preference.
+            # Canonicalize here so equivalent receipts cannot conflict downstream.
+            return sorted(set(value)), None
         return None, "invalid_charge_mode_options"
     if definition.get("type") == "boolean" and not definition.get("local"):
         return (value, None) if type(value) is bool else (None, "invalid_boolean")

@@ -2154,3 +2154,55 @@ async def test_acknowledged_zip_retains_content_state_on_repeat_and_recovery(has
     assert status.data_act_poll_status(car)["connection_state"] == expected
     assert client.delivery_diagnostics[VIN]["portal_file_created"] == now.isoformat()
     assert client._get.await_count == 1
+
+
+def test_reviewed_additional_data_act_fields_preserve_capture_and_read_only_authority():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        remove_family_observations,
+    )
+
+    now = datetime.now(UTC)
+    old = (now - timedelta(minutes=5)).isoformat()
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    profile = DevelopmentProfile(
+        CapabilityRegistry.from_json_file(catalog_path()), car.context
+    )
+    fields = [
+        ("b6ea5ae8-53ff-386d-8415-1baa0602bbb6", "outdoor_temperature", "15.5"),
+        (
+            "9185af4f-0ef9-3e85-a533-340303acb264",
+            "battery_care_mode.charge_bcam_threshold",
+            "80",
+        ),
+        (
+            "90bf5833-6b80-3517-8b6b-6eee0abc1076",
+            "setting_climatisation_at_unlock",
+            "false",
+        ),
+        (
+            "7a9942b3-4865-3b98-a8f6-b4fd4a67ccf6",
+            "climatisation_settings.climatisation_without_hv_power",
+            "true",
+        ),
+    ]
+    payload = {
+        "vin": VIN,
+        "Data": [
+            {"key": key, "dataFieldName": field, "value": value, "timestampUtc": old}
+            for key, field, value in fields
+        ],
+    }
+    assert observe_data_act(car, profile, payload, now, now.isoformat())
+    for ident, expected in {
+        "outdoor_temperature": 15.5,
+        "battery_care_threshold_detail": 80,
+        "climate_at_unlock_detail": False,
+        "climate_without_external_power_detail": True,
+    }.items():
+        row = car.readings[ident]
+        assert row["value"] == expected
+        assert row["captured"] == old
+        assert row["family"] == "eu_data_act"
+    assert not profile.attribute_evidence and not profile.attribute_routes
+    assert remove_family_observations(car, profile, "eu_data_act", now)
+    assert not car.readings

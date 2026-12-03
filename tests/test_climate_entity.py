@@ -270,18 +270,48 @@ def test_a_failed_command_raises_and_does_not_refresh(mode):
 
 
 def test_the_advertised_step_matches_what_the_car_receives():
-    """api_level 1 sends int(temp_c), so a 0.5 step would promise a precision
-    the car discards. Same class of defect as #751's Fahrenheit round trip,
-    reached by truncation instead."""
-    import inspect
+    from custom_components.audiconnect.audi_services import (
+        build_climatisation_start_body,
+    )
 
-    from custom_components.audiconnect import audi_services
-
-    source = inspect.getsource(audi_services.build_climatisation_start_body)
-    assert "int(temp_c)" in source  # control: the truncation is still there
-
+    assert build_climatisation_start_body({}, temp_c=22.5)["targetTemperature"] == 22.5
     _, entity = build()
-    assert entity.target_temperature_step == 1.0
+    assert entity.target_temperature_step == 0.5
+
+
+def test_staged_target_wins_until_start_is_accepted():
+    connection = RecordingConnection()
+    _, entity = build("off", connection, climatisation_target_temperature=21.0)
+    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.5}))
+    assert entity.target_temperature == 22.5
+    assert connection.calls == []
+
+    asyncio.run(entity.async_turn_on())
+    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 22.5})]
+    # The accepted request does not replace the vehicle's observed target.
+    assert entity.target_temperature == 21.0
+    entity._vehicle.climatisation_target_temperature = 22.5
+    assert entity.target_temperature == 22.5
+
+
+def test_failed_start_keeps_unsent_target_for_explicit_retry():
+    connection = RecordingConnection(result=False)
+    coordinator, entity = build(
+        "off", connection, climatisation_target_temperature=21.0
+    )
+    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.5}))
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(entity.async_turn_on())
+    assert entity.target_temperature == 22.5
+    assert coordinator.refreshed == 0
+    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 22.5})]
+
+
+def test_running_temperature_change_does_not_send_old_reported_value():
+    connection = RecordingConnection()
+    _, entity = build("heating", connection, climatisation_target_temperature=21.0)
+    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.5}))
+    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 22.5})]
 
 
 def test_turn_on_and_off_are_advertised():

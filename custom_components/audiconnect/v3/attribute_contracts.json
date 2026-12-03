@@ -264,12 +264,11 @@
     },
     "remaining_charging_time": {
       "name": "Remaining charging time",
-      "unit": null,
+      "unit": "min",
       "device_class": null,
       "state_class": null,
       "precision": null,
       "category": null,
-      "unit_resolution": "api_route",
       "display_last_known": false,
       "icon": "mdi:timer"
     },

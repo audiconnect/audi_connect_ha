@@ -516,3 +516,13 @@ def test_combustion_range_uses_newer_explicit_fuel_range_not_hybrid_range():
     car.car_type = "combustion"
     car.readings["secondary_engine_type"] = {"value": "lpg", "status": "verified"}
     assert projection_reading(car, descriptor, now=now)[0] == "TOTAL_RANGE"
+
+
+def test_remaining_charging_time_uses_reviewed_minute_unit():
+    from custom_components.audiconnect.v3.entities import V3ReadOnlySensor
+    from custom_components.audiconnect.v3.vehicle import V3Vehicle
+
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    coordinator = NS(engine=NS(profiles={}), last_update_success=True)
+    sensor = V3ReadOnlySensor(coordinator, car, ATTRIBUTES["remainingChargingTime"])
+    assert sensor.native_unit_of_measurement == "min"

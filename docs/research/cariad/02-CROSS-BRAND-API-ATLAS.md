@@ -112,3 +112,7 @@ MyŠkoda `SingleTrips` has distinct per-trip fields including `startMileageInKm`
 - **Porsche measurement keys:** [Porsche API const](https://github.com/CJNE/pyporscheconnectapi/blob/main/pyporscheconnectapi/const.py).
 
 Next: [EU Data Act](03-EU-DATA-ACT.md), then [freshness](04-FRESHNESS-AND-AVAILABILITY.md).
+
+### Battery health (explicit discovery)
+
+Community evidence: Audi Q5 field report, 29 November 2026 and [VW Group Connect 5.8.0 reference](https://github.com/its-me-prash/vwgroup-connect-ha/blob/v5.8.0/custom_components/vag_connect/cariad/api/vw_eu.py#L1229-L1271). The separate native CARIAD read uses `selectivestatus?jobs=batteryHealthState`. Candidate fields are `stateOfHealth.ubeIndicator_pct` (percent) and `stateOfHealth.usableBatteryCapacity` (reported as kWh in the reference). The Q5 returned error 4112, not battery values. Use the existing explicit read-only full scan for response-schema discovery; do not extend normal polling or infer a battery metric from the error. A positive payload and unit/capture evidence are required before mapping a product sensor.

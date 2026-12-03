@@ -692,6 +692,37 @@ def test_undated_charge_mode_options_preserve_discovery_without_write_permission
         assert vehicle.readings["preferredChargeMode"]["captured"] is None
 
 
+def test_undated_charge_mode_option_order_is_not_a_source_conflict():
+    from custom_components.audiconnect.v3.command_policy import charge_mode_evidence
+
+    vehicle, profile, now = car(), Profile(), datetime.now(UTC)
+    for values in (["manual", "timer"], ["timer", "manual", "timer"]):
+        observe_read_only(
+            vehicle,
+            profile,
+            {
+                "charging": {
+                    "chargeMode": {
+                        "value": {
+                            "availableChargeModes": values,
+                            "preferredChargeMode": "manual",
+                        }
+                    }
+                }
+            },
+            now,
+        )
+    reading = vehicle.readings["availableChargeModes"]
+    assert reading["value"] == ["manual", "timer"]
+    assert reading["status"] == "readable_but_stale"
+    assert reading["captured"] is None
+    evidence = charge_mode_evidence(vehicle, None)
+    # Native enum choices are capability evidence, not physical route proof.
+    assert evidence["writable_modes"] == ["manual", "timer"]
+    assert evidence["locally_verified_modes"] == []
+    assert evidence["empty_list_fallback"] is False
+
+
 def test_inactive_charging_projection_has_explicit_not_applicable_reason():
     from custom_components.audiconnect.v3.product_contract import projection_reading
     from custom_components.audiconnect.v3.historical_catalog import ATTRIBUTES
@@ -1083,3 +1114,64 @@ def test_app_schema_fields_are_passive_typed_and_keep_own_capture():
         observe_read_only(vehicle, profile, sample, now)
         assert "safelockActive" not in profile.attribute_routes
         assert "chargePowerLimitationReason" not in profile.attribute_routes
+
+
+def test_q5_disabled_parent_timer_keeps_nested_preferred_window_separate():
+    vehicle, profile, now = car(), Profile(), datetime.now(UTC)
+    captured = now - timedelta(days=219)
+    payload = {
+        "chargingTimers": {
+            "chargingTimersStatus": {
+                "value": {
+                    "carCapturedTimestamp": captured.isoformat(),
+                    "timeInCar": "",
+                    "timers": [
+                        {
+                            "id": 1,
+                            "enabled": False,
+                            "preferredChargingTimes": [
+                                {
+                                    "enabled": True,
+                                    "startTimeLocal": "10:26",
+                                    "endTimeLocal": "15:16",
+                                }
+                            ],
+                        },
+                        {"id": 2, "enabled": False},
+                    ],
+                }
+            }
+        }
+    }
+    observe_read_only(vehicle, profile, payload, now)
+    count = vehicle.readings["charging_timer_enabled_count"]
+    assert count["value"] == 0
+    assert count["status"] == "readable_but_stale"
+    assert count["captured"] == captured.isoformat()
+    detail = vehicle.readings["charging_timers_detail"]["value"]
+    assert detail["items"][0]["enabled"] is False
+    assert detail["items"][0]["preferred_charging_times"]["items"][0]["enabled"]
+    assert detail["vehicle_time"] is None
+
+
+def test_native_charging_duration_rejects_large_sentinel_without_eta():
+    vehicle, profile, now = car(), Profile(), datetime.now(UTC)
+    observe_read_only(
+        vehicle,
+        profile,
+        {
+            "charging": {
+                "chargingStatus": {
+                    "value": {
+                        "remainingChargingTimeToComplete_min": 65535,
+                        "carCapturedTimestamp": now.isoformat(),
+                    }
+                }
+            }
+        },
+        now,
+    )
+    reading = vehicle.readings["remainingChargingTime"]
+    assert reading["value"] is None
+    assert reading["reason"] == "duration_out_of_range"
+    assert vehicle.readings["charging_complete_time"]["value"] is None
