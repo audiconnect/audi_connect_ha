@@ -226,7 +226,8 @@ def test_model_inventory_not_nickname(media, expected, family, source):
     assert car.name == "Q8" and car.model_year == "2025"
     entity = V3ModelSensor(NS(async_add_listener=lambda cb: None), car)
     assert entity.native_value == (expected or None)
-    assert entity.available is bool(expected)
+    # A reported model year is independent metadata; the model state stays unknown.
+    assert entity.available
 
 
 def test_window_readback_survives_journal_restore():

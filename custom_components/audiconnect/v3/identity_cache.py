@@ -23,6 +23,38 @@ def validate_identity(row, region, vin=None):
     source, year = row.get("source"), row.get("year", "")
     stamp = row.get("observed_at")
     from .data_act import IDENTITY_OPERATION
+    from .transport import IDENTITY_OPERATIONS, INVENTORY_OPERATION, GARAGE_OPERATION
+
+    operations = IDENTITY_OPERATIONS | {IDENTITY_OPERATION}
+    # A native year can survive withdrawal of an independently sourced model.
+    # Require explicit field-level provenance; never infer it from a label.
+    if row.get("model") in (None, ""):
+        year_operation = row.get("year_operation")
+        year_stamp = row.get("year_observed_at")
+        if (
+            not isinstance(year, str)
+            or len(year) != 4
+            or not year.isdigit()
+            or not 1980 <= int(year) <= 2100
+            or not isinstance(year_operation, str)
+            or year_operation not in operations
+            or year_operation.endswith(".images")
+        ):
+            return {}
+        try:
+            if datetime.fromisoformat(year_stamp).tzinfo is None:
+                return {}
+        except (TypeError, ValueError):
+            return {}
+        return {
+            "model": "",
+            "source": "",
+            "family": "",
+            "region": region,
+            "year": year,
+            "year_operation": year_operation,
+            "year_observed_at": year_stamp,
+        }
 
     optional = (
         row.get("operation") == IDENTITY_OPERATION
@@ -55,9 +87,6 @@ def validate_identity(row, region, vin=None):
             return {}
     except (TypeError, ValueError):
         return {}
-    from .transport import IDENTITY_OPERATIONS, INVENTORY_OPERATION, GARAGE_OPERATION
-
-    operations = IDENTITY_OPERATIONS | {IDENTITY_OPERATION}
     operation = row.get("operation", INVENTORY_OPERATION)
     if optional or source == "eu_data_act_modelName":
         operation = IDENTITY_OPERATION
@@ -110,8 +139,20 @@ def without_optional_identity(row):
         row.get("operation") == IDENTITY_OPERATION
         or row.get("source") == "eu_data_act_modelName"
     ):
-        return {}
+        if row.get("year_operation") == IDENTITY_OPERATION:
+            return {}
+        return validate_identity(
+            {
+                "region": row.get("region"),
+                "year": row.get("year"),
+                "year_operation": row.get("year_operation"),
+                "year_observed_at": row.get("year_observed_at"),
+            },
+            row.get("region"),
+        )
     if row.get("year_operation") == IDENTITY_OPERATION:
+        if not row.get("model"):
+            return {}
         return {
             key: value
             for key, value in {**row, "year": "", "year_operation": None}.items()
@@ -158,7 +199,9 @@ def withdraw_optional_identity(car, profile):
 
 def apply_cached_identity(car, row):
     identity = validate_identity(row, car.country, car.vin)
-    if not identity or (car.model and car.model != identity["model"]):
+    if not identity or (
+        car.model and identity["model"] and car.model != identity["model"]
+    ):
         return
     # Identity fields are independent. A partial fresh inventory can confirm the
     # model while omitting the previously observed model year.
@@ -169,7 +212,7 @@ def apply_cached_identity(car, row):
         car.model_year = identity["year"]
         car.year_operation = identity["year_operation"]
         car.year_observed_at = identity.get("year_observed_at")
-    if not car.model:
+    if not car.model and identity["model"]:
         car.model = identity["model"]
         car.model_family = identity["family"]
         car.model_source = identity["source"]
@@ -182,11 +225,18 @@ def apply_cached_identity(car, row):
 
 def capture_identity(car, *, retain_model=False):
     """Keep original model provenance when a separately observed year is added."""
-    if (
-        (car.identity_restored and not retain_model)
-        or not car.model
-        or not car.identity_observed_at
-    ):
+    if not car.model:
+        return validate_identity(
+            {
+                "region": car.country,
+                "year": car.model_year,
+                "year_operation": car.year_operation,
+                "year_observed_at": car.year_observed_at,
+            },
+            car.country,
+            car.vin,
+        )
+    if (car.identity_restored and not retain_model) or not car.identity_observed_at:
         return {}
     return validate_identity(
         {

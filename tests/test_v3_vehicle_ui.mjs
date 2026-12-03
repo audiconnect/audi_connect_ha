@@ -178,7 +178,7 @@ test("climate has direct supported actions and native temperature configuration"
   };
   panel.click({ target: { closest: () => ({ dataset: { tab: "Climate" } }) } });
   assert.match(panel.shadowRoot.innerHTML, /Start climate/);
-  assert.match(panel.shadowRoot.innerHTML, /Target temperature/);
+  assert.match(panel.shadowRoot.innerHTML, /Target temperature \(°C\)/);
   panel.drafts.set(climate.entity_id, "21");
   await panel.save(climate);
   assert.equal(calls[0][0], "climate");
@@ -1030,4 +1030,101 @@ test("maintenance links distinguish external records from synchronized history a
   assert.doesNotMatch(html, /eu-data-act/);
   assert.doesNotMatch(html, /vin=/i);
   assert.equal(panel.manualURL().includes("en_GB"), false);
+});
+
+test("independent model year stays visible without a confirmed model", () => {
+  const { panel, calls } = fixture();
+  panel._hass.states["sensor.model"] = {
+    state: "unknown",
+    attributes: {
+      model_year: "2022",
+      year_operation: "graphql.inventory.vehicleList",
+      year_observed_at: "2026-01-12T10:00:00Z",
+    },
+  };
+  panel.tab = "Vehicle & Documents";
+  panel.render();
+  const html = panel.shadowRoot.innerHTML;
+  assert.match(html, /Manufacturer identity/);
+  assert.match(html, /2022/);
+  assert.match(html, /Identity not confirmed/);
+  assert.equal((html.match(/data-entity="sensor.model"/g) || []).length, 1);
+  const state = panel._hass.states["sensor.model"];
+  state.state = "unavailable";
+  assert.equal(panel.identityDetails(state, new Set()), "");
+  assert.equal(calls.length, 0);
+});
+
+test("read-only rows remain details even with HA control permission", () => {
+  const { panel, calls } = fixture();
+  panel._hass.language = "en";
+  const html = panel.domainRow({ ...model, control: true }, true);
+  assert.match(html, /data-details/);
+  assert.match(html, /class="status-row"/);
+  assert.doesNotMatch(html, /Control \/ edit|data-save/);
+  assert.match(panel.domainRow(target, true), /Control \/ edit/);
+  assert.equal(calls.length, 0);
+});
+
+test("German OEM tokens use local fallback without overriding native translations", () => {
+  const { panel } = fixture();
+  panel._hass.language = "de";
+  panel._hass.formatEntityState = (state) => state.state;
+  assert.equal(
+    panel.display({ state: "manual", attributes: {} }),
+    panelLabels.manual[2],
+  );
+  assert.notEqual(panelLabels.manual[2], "manual");
+  assert.equal(
+    panel.display({ state: "notReadyForCharging", attributes: {} }),
+    "Nicht ladebereit",
+  );
+  panel._hass.formatEntityState = () => "Native Übersetzung";
+  assert.equal(
+    panel.display({ state: "manual", attributes: {} }),
+    "Native Übersetzung",
+  );
+  panel._hass.formatEntityState = (state) => state.state;
+  assert.equal(
+    panel.display({ state: "Q5 TFSI e", attributes: {} }),
+    "Q5 TFSI e",
+  );
+});
+
+test("expanded native trip metrics are compact and remain read only", () => {
+  const { panel, calls } = fixture();
+  const row = {
+    key: "sensor.shortterm_trip_distance",
+    entity_id: "sensor.trip_distance",
+    name: "Distance",
+    control: true,
+  };
+  panel._hass.states[row.entity_id] = {
+    state: "23",
+    attributes: { unit_of_measurement: "km" },
+  };
+  const used = new Set();
+  panel.tab = "Trips & Consumption";
+  const html = panel.journeyGroups([row], used);
+  assert.match(html, /trip-summary/);
+  assert.match(html, /23 km/);
+  assert.match(html, /data-details/);
+  assert.doesNotMatch(html, /data-save|Control \/ edit/);
+  assert.equal(used.has(row.entity_id), true);
+  assert.equal(calls.length, 0);
+});
+
+test("manufacturer wording is cleaned only for presentation", () => {
+  const { panel } = fixture();
+  const raw = "Audi Q5 TFSI e 55 TFSI e quattro 270(367) kW(PS) S tronic";
+  const state = {
+    state: raw,
+    attributes: { presentation_source: "manufacturer" },
+  };
+  assert.equal(
+    panel.modelLabel(state),
+    "Audi Q5 55 TFSI e quattro 270 kW (367 PS) S tronic",
+  );
+  assert.equal(state.state, raw);
+  assert.equal(panel.modelLabel({ state: raw, attributes: {} }), raw);
 });

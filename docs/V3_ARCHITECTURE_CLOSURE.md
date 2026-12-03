@@ -14,13 +14,13 @@ Audi Connect is a standalone Home Assistant integration. Mobility and Energy may
 
 ### Review criteria for every improvement
 
-| Criterion       | Required evidence                                                                         |
-| --------------- | ----------------------------------------------------------------------------------------- |
-| Simplification  | Remove duplicate state, paths or decisions; explain any unavoidable added complexity.     |
-| Ownership       | One existing owner per responsibility and authoritative contract; no parallel writer.     |
-| Maintainability | Declarative mappings, bounded state, native HA mechanisms, focused tests and rollback.    |
-| Extendability   | Add reviewed variants through existing catalog and contracts; no parallel resolver or UI. |
-| User experience | Ordinary use needs no Workbench, duplicate integration, API knowledge or entity rename.   |
+| Criterion       | Required evidence                                                                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Simplification  | Remove duplicate state, paths or decisions; explain any unavoidable added complexity.                                                                                         |
+| Ownership       | One existing owner per responsibility and authoritative contract; no parallel writer.                                                                                         |
+| Maintainability | Human-readable names and direct control flow, cohesive ownership, declarative mappings where clearer, bounded state, native HA mechanisms, behavior-based tests and rollback. |
+| Extendability   | Add reviewed variants through existing catalog and contracts; no parallel resolver or UI.                                                                                     |
+| User experience | Ordinary use needs no Workbench, duplicate integration, API knowledge or entity rename.                                                                                       |
 
 Use the existing PR review, not an additional workflow or a second governance catalog. Show before/after runtime impact, user-visible outcome and remaining live acceptance. Provider problems must be actionable without exposing credentials or making another channel unavailable. The Workbench remains optional and administrator-only. The Audi Connect Vehicle Dashboard is a separate normal-user presentation of existing HA entities, native services, configuration and scoped archive. It must never require Workbench opt-in or weaken its server-side permissions.
 

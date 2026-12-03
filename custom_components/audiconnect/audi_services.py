@@ -166,6 +166,12 @@ _START_DEFAULTS = {
 }
 
 
+def _half_degree(value: float) -> float | int:
+    """Round an explicit Celsius target to the precision accepted by the car."""
+    rounded = round(value * 2) / 2
+    return int(rounded) if rounded.is_integer() else rounded
+
+
 def build_climatisation_start_body(settings: dict, **params: Any) -> dict:
     """Pure read-modify-write core for climatisation/start.
 
@@ -200,9 +206,9 @@ def build_climatisation_start_body(settings: dict, **params: Any) -> dict:
     temp_f = params.get("temp_f")
     temp_c = params.get("temp_c")
     if temp_f is not None:
-        target: Any = int((temp_f - 32) * (5 / 9))
+        target: Any = _half_degree((temp_f - 32) * (5 / 9))
     elif temp_c is not None:
-        target = int(temp_c)
+        target = _half_degree(temp_c)
     else:
         # Unchanged, so pass the car's own value through rather than rounding
         # it: the car stores half degrees and we were not asked to touch this.

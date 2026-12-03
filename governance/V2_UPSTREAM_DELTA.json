@@ -63,7 +63,7 @@
     {
       "path": "custom_components/audiconnect/audi_services.py",
       "upstream_blob": "24438152f9e725c864f03f5b9f1cc4c5b1fc513c",
-      "development_blob": "00a214c8ad9558bd84363bda157bb058956da55e"
+      "development_blob": "53af5c41ba2775dd123a7437124a48300300b913"
     },
     {
       "path": "custom_components/audiconnect/binary_sensor.py",
@@ -78,7 +78,7 @@
     {
       "path": "custom_components/audiconnect/climate.py",
       "upstream_blob": "3aaa5e3921c27e394d053fc9189dfe25153bc8b6",
-      "development_blob": "1da515d5b3412ed2714b29113e53ffa194db9db5"
+      "development_blob": "eea4dc9f18e1bb7810c41ce98c85a48c3cb95f44"
     },
     {
       "path": "custom_components/audiconnect/config_flow.py",

@@ -359,13 +359,29 @@ class V3Engine:
         from .identity_cache import capture_identity, withdraw_optional_identity
         from .attribute_runtime import bind_status
 
+        identity_changed = False
         for key, car in known.items():
-            bind_status(car, self.profiles[key])
+            profile = self.profiles[key]
+            bind_status(car, profile)
             if getattr(self.auth, "data_act_client", None) is None:
-                withdraw_optional_identity(car, self.profiles[key])
-            identity = capture_identity(car)
-            if identity:
-                self.profiles[key].manufacturer_identity = identity
+                identity_changed |= withdraw_optional_identity(car, profile)
+            saved = profile.manufacturer_identity
+            # A partial native inventory may update the year without confirming
+            # the cached model. Persist the independent observation, not a new
+            # model observation or an invented freshness timestamp.
+            year_changed = bool(car.year_observed_at) and (
+                car.model_year,
+                car.year_operation,
+                car.year_observed_at,
+            ) != (
+                saved.get("year"),
+                saved.get("year_operation"),
+                saved.get("year_observed_at"),
+            )
+            identity = capture_identity(car, retain_model=year_changed)
+            if identity and identity != saved:
+                profile.manufacturer_identity = identity
+                identity_changed = True
         self.vehicles.update(known)
         self._known_vehicle_inventory = True
         for car in known.values():
@@ -406,7 +422,7 @@ class V3Engine:
             for key, car in known.items()
             if car.model and not car.identity_restored
         }
-        if fresh:
+        if fresh or identity_changed:
             await self.storage.async_save(self.profiles)
         image_reader = getattr(self.transport, "discover_vehicle_images", None)
         targets = {key: car for key, car in fresh.items() if not car.image_url}

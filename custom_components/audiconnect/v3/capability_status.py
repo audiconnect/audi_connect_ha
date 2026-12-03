@@ -1419,6 +1419,7 @@ _DIAGNOSTIC_REASONS = frozenset(
         "numeric_type_required",
         "percentage_out_of_range",
         "negative_duration",
+        "duration_out_of_range",
         "invalid_climate_state",
         "restored_history",
         "incomplete_timer_data",

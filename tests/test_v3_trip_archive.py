@@ -311,3 +311,22 @@ def test_restored_longterm_scope_rejects_explicit_shortterm_record():
     row = normalize_cariad_history({"data": [_row()]})[0]
     assert merge_snapshots({"longterm_current": row, "longterm_reset": row}) == {}
     assert merge_snapshots({"shortterm_current": row})["shortterm_current"] == row
+
+
+def test_archive_collects_records_across_known_response_wrappers():
+    rows = normalize_cariad_history(
+        {
+            "data": {"trips": [_row()]},
+            "records": [
+                _row(
+                    "2026-01-02T00:00:00Z",
+                    startMileage_km=26,
+                    overallMileage_km=42,
+                ),
+                _row("2026-01-03T00:00:00Z", tripType="longTerm"),
+            ],
+            "unrelated": [_row("2026-01-04T00:00:00Z")],
+        }
+    )
+    assert len(rows) == 2
+    assert {row["startMileage"] for row in rows} == {10, 26}

@@ -112,26 +112,31 @@ def _records(payload: Any) -> list[dict[str, Any]]:
     if not isinstance(payload, dict):
         return []
     candidates: list[Any] = [payload]
+    records: list[dict[str, Any]] = []
     visited = 0
-    while candidates and visited < _MAX_CONTAINER_NODES:
+    while (
+        candidates
+        and visited < _MAX_CONTAINER_NODES
+        and len(records) < _MAX_CANDIDATE_RECORDS
+    ):
         visited += 1
         item = candidates.pop(0)
         if isinstance(item, list):
-            rows = [x for x in item[:_MAX_CANDIDATE_RECORDS] if isinstance(x, dict)]
-            if rows:
-                return rows
+            remaining = _MAX_CANDIDATE_RECORDS - len(records)
+            records.extend(x for x in item[:remaining] if isinstance(x, dict))
             continue
         if not isinstance(item, dict):
             continue
         # A wrapper may contain unrelated numeric metadata. Require a
         # timestamp to treat it as a trip, otherwise descend into known keys.
         if "tripEndTimestamp" in item or "timestamp" in item:
-            return [item]
+            records.append(item)
+            continue
         for key in ("data", "trips", "tripData", "tripDataList", "records", "items"):
             child = item.get(key)
             if isinstance(child, (dict, list)):
                 candidates.append(child)
-    return []
+    return records
 
 
 def describe_cariad_trip_schema(payload: Any) -> dict[str, Any]:

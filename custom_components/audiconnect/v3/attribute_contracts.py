@@ -48,10 +48,10 @@ def semantic_value_issue(
         return "boolean_oil_level_use_binary"
     if value is None:
         return None
-    numeric = (
-        contract.get("unit") is not None
-        or contract.get("state_class") in ("measurement", "total", "total_increasing")
-        or entity_key == "remaining_charging_time"
+    numeric = contract.get("unit") is not None or contract.get("state_class") in (
+        "measurement",
+        "total",
+        "total_increasing",
     )
     if numeric and (
         type(value) not in (int, float)
@@ -72,6 +72,8 @@ def semantic_value_issue(
         and value < 0
     ):
         return "negative_duration"
+    if entity_key == "remaining_charging_time" and value > 10080:
+        return "duration_out_of_range"
     if (
         entity_key == "climatisation_state"
         and isinstance(value, str)

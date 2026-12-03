@@ -130,6 +130,57 @@
           "scale": 0.1,
           "offset": -273.15
         },
+        "b6ea5ae8-53ff-386d-8415-1baa0602bbb6": {
+          "field": "outdoor_temperature",
+          "attribute": "outdoor_temperature",
+          "min": -100,
+          "max": 80
+        },
+        "6b77a5fe-76f3-362c-9b6c-1a9f114f8ce8": {
+          "field": "outdoor_temperature.outdoor_temperature",
+          "attribute": "outdoor_temperature",
+          "min": -100,
+          "max": 80
+        },
+        "9185af4f-0ef9-3e85-a533-340303acb264": {
+          "field": "battery_care_mode.charge_bcam_threshold",
+          "attribute": "battery_care_threshold_detail",
+          "detail": true,
+          "capability": "charging",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        "0ce1e76a-28c5-366c-b6c8-721399aa5a82": {
+          "field": "climatisation_settings.climatisation_element_settings.is_climatisation_at_unlock",
+          "attribute": "climate_at_unlock_detail",
+          "detail": true,
+          "capability": "climate",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "90bf5833-6b80-3517-8b6b-6eee0abc1076": {
+          "field": "setting_climatisation_at_unlock",
+          "attribute": "climate_at_unlock_detail",
+          "detail": true,
+          "capability": "climate",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "7a9942b3-4865-3b98-a8f6-b4fd4a67ccf6": {
+          "field": "climatisation_settings.climatisation_without_hv_power",
+          "attribute": "climate_without_external_power_detail",
+          "detail": true,
+          "capability": "climate",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
         "bc9bbc65-8461-30eb-88db-f94148552a20": {
           "field": "open_state_front_left_door",
           "attribute": "left_front_door_open",
@@ -889,6 +940,7 @@
       "status": {
         "operations": [
           "cariad.status.batteryChargingCare",
+          "cariad.status.batteryHealthState",
           "cariad.status.batterySupport",
           "cariad.status.charging",
           "cariad.status.automation",
@@ -1121,6 +1173,18 @@
       "response_paths": ["batteryChargingCare"],
       "notes": "V2 reference job; verify per vehicle before activation",
       "legacy_compatible": true
+    },
+    "cariad.status.batteryHealthState": {
+      "family": "cariad",
+      "method": "GET",
+      "path": "/vehicle/v1/vehicles/{VIN}/selectivestatus?jobs=batteryHealthState",
+      "delivery": "manual",
+      "priority": 95,
+      "response_paths": [
+        "batteryHealthState.stateOfHealth.value.ubeIndicator_pct",
+        "batteryHealthState.stateOfHealth.value.usableBatteryCapacity"
+      ],
+      "notes": "Explicit read-only schema discovery; field and unit evidence required before product mapping"
     },
     "cariad.status.batterySupport": {
       "family": "cariad",

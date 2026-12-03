@@ -25,8 +25,8 @@ def test_v2_metadata_is_declarative_and_correct():
     assert contracts["mileage"]["state_class"] == "total_increasing"
     assert contracts["charging_power"]["unit"] == "kW"
     assert contracts["charging_power"]["device_class"] == "power"
-    assert contracts["remaining_charging_time"]["unit"] is None
-    assert contracts["remaining_charging_time"]["unit_resolution"] == "api_route"
+    assert contracts["remaining_charging_time"]["unit"] == "min"
+    assert contracts["actual_charge_rate"]["unit_resolution"] == "api_route"
 
 
 def test_entity_uses_contract_only_and_keeps_historical_id():
