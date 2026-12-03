@@ -16,7 +16,7 @@ from .response_preview import (
 
 MAX_ROUTES = 48
 MAX_PREVIEW_CHARS = 3800
-FAMILIES = frozenset(("cariad", "mbb", "graphql"))
+FAMILIES = frozenset(("cariad", "mbb", "graphql", "ownersmanual"))
 METHODS = frozenset(("GET", "POST", "PUT"))
 OUTCOMES = frozenset(
     (

@@ -18,7 +18,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..audi_api import single_vehicle_attempt
 from .auth import FamilyAuthUnavailable, V3Auth
-from .family_executors import build_family_executors
+from .family_executors import build_family_executors, owners_manual_entry_plan
+from .registry import MANUAL_ENTRY_PATH
 from .quota import NativeQuota
 
 _LOGGER = logging.getLogger(__name__)
@@ -641,6 +642,47 @@ class V3Transport:
                             else None,
                         },
                     )
+
+    async def test_manual_entry(self, vin: str) -> V3Response:
+        """Explicit public entry check, isolated from native auth and quota.
+
+        Do not follow redirects, retain cookies, read bodies or solve challenges.
+        A successful entry response does not establish access to manual data.
+        """
+        from aiohttp import ClientSession, DummyCookieJar
+
+        plan = owners_manual_entry_plan(vin)
+        async with (
+            asyncio.timeout(15),
+            ClientSession(cookie_jar=DummyCookieJar()) as session,
+            session.get(
+                plan.url, headers=plan.headers, allow_redirects=False
+            ) as response,
+        ):
+            status = response.status
+            content_kind = (
+                response.content_type
+                if response.content_type in ("text/html", "application/json")
+                else "other"
+            )
+            if status in (301, 302, 303, 307, 308):
+                outcome = "redirect_received"
+            elif status in (401, 403):
+                outcome = "access_denied"
+            elif status == 429:
+                outcome = "rate_limited"
+            elif status == 202:
+                outcome = "entry_accepted"
+            elif status == 200:
+                outcome = "entry_response_received"
+            else:
+                outcome = "unexpected_status"
+            return V3Response(
+                status=status,
+                data={"entry_result": outcome, "content_kind": content_kind},
+                observed_at=datetime.now(UTC),
+                request={"method": "GET", "path": MANUAL_ENTRY_PATH},
+            )
 
     async def _save_quota_checkpoint(self, before):
         checkpoint = self.quota.rate_limit_checkpoint()

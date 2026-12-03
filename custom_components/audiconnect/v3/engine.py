@@ -26,7 +26,12 @@ from .response_preview import (
     MAX_ENGINEERING_HISTORY,
 )
 from .api_observations import record_for, save_record, save_execution_review
-from .registry import CapabilityRegistry, selective_status_path
+from .registry import (
+    CapabilityRegistry,
+    MANUAL_ENTRY_OPERATION,
+    MANUAL_FAMILY,
+    selective_status_path,
+)
 from .product_contract import entity_projection_report
 from .transport import GARAGE_OPERATION, V3Response, V3Transport, INVENTORY_OPERATION
 from .vehicle import V3Vehicle
@@ -580,9 +585,10 @@ class V3Engine:
         response: V3Response | None,
         vin: str,
     ) -> None:
-        self.health.observe(
-            vin.lower(), operation, method, response, self.registry.operations
-        )
+        if family != MANUAL_FAMILY:
+            self.health.observe(
+                vin.lower(), operation, method, response, self.registry.operations
+            )
         detail = None
         request = None
         if response is not None:
@@ -901,6 +907,37 @@ class V3Engine:
         The API cloud budget remains enforced by V3Transport.
         """
         vehicle = self.require_vehicle(vin)
+        if family == MANUAL_FAMILY:
+            from aiohttp import ClientError
+
+            if rescan_after is not None:
+                raise ValueError("Owner's Manual has no rescan cursor")
+            if MANUAL_ENTRY_OPERATION not in self.registry.operations:
+                raise ValueError("Owner's Manual discovery is not available")
+            profile = self.profiles[vehicle.vin.lower()]
+            try:
+                reply = await self.transport.test_manual_entry(vehicle.vin)
+            except (ClientError, TimeoutError, OSError, RuntimeError, ValueError):
+                reply = None
+            self._api_record(
+                profile, MANUAL_ENTRY_OPERATION, family, "GET", reply, vehicle.vin
+            )
+            await self.storage.async_save(self.profiles)
+            self._notify_discovery_change(reconcile_registry=False)
+            outcome = reply.data["entry_result"] if reply else "transport_uncertain"
+            return {
+                "family": family,
+                "request_count": 1,
+                "results": [
+                    {
+                        "operation": MANUAL_ENTRY_OPERATION,
+                        "http_status": reply.status if reply else None,
+                        "result": outcome,
+                    }
+                ],
+                "stopped": outcome,
+                "note": "Public entry only; vehicle metadata and images require a separately authorized manual session.",
+            }
         if rescan_after is not None and (not full or family == "graphql"):
             raise ValueError("Rescan cursor requires a native full read scan")
         if family == "graphql":

@@ -129,3 +129,25 @@ def test_graphql_rejects_unreviewed_mutation():
             {"query": "mutation { anything }"},
             explicit_action=True,
         )
+
+
+def test_manual_entry_uses_public_fixed_host_and_no_credentials():
+    from base64 import b64decode
+    from urllib.parse import parse_qs, urlsplit
+    from custom_components.audiconnect.v3.family_executors import (
+        owners_manual_entry_plan,
+    )
+
+    vin = "WAUZZZ4M0MD123456"
+    plan = owners_manual_entry_plan(vin)
+    url = urlsplit(plan.url)
+    assert (url.scheme, url.netloc, url.path) == (
+        "https",
+        "ownersmanual.audi.com",
+        "/web/rdw/start",
+    )
+    assert b64decode(parse_qs(url.query)["cid"][0]).decode() == vin
+    assert plan.method == "GET" and plan.body is None
+    assert "Authorization" not in plan.headers and "Cookie" not in plan.headers
+    with pytest.raises(ValueError):
+        owners_manual_entry_plan("https://example.com/")

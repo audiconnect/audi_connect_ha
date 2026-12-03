@@ -18,6 +18,14 @@
       "notes": "Reviewed read-only identity transport; existing inventory lifecycle owns requests.",
       "executor": "graphql_v1"
     },
+    "ownersmanual": {
+      "label": "Owner's Manual · discovery",
+      "auth": "public_manual",
+      "priority": 100,
+      "host_owner": "official_audi_manual",
+      "notes": "Explicit public entry test only; no authenticated manual API access or runtime mapping is established.",
+      "executor": "ownersmanual_public_v1"
+    },
     "eu_data_act": {
       "label": "EU Data Act",
       "auth": "eu_data_act",
@@ -1046,6 +1054,15 @@
     }
   },
   "operations": {
+    "ownersmanual.session.entry": {
+      "family": "ownersmanual",
+      "method": "GET",
+      "path": "/web/rdw/start",
+      "delivery": "manual",
+      "priority": 100,
+      "response_paths": [],
+      "notes": "Explicit VIN-selected public entry probe; response status only. No redirects, token extraction or authentication."
+    },
     "cariad.climate.status.batch": {
       "family": "cariad",
       "method": "GET",

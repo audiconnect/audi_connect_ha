@@ -36,3 +36,24 @@ def test_mbb_legacy_reading_has_correct_family_and_vehicle_scope():
     assert rows[0]["api_family"] == "mbb"
     assert rows[0]["status"] == "not_observed"
     assert not rows[0]["selected"]
+
+
+def test_manual_family_is_visible_but_not_a_vehicle_data_source():
+    model = CapabilityRegistry.from_json_file(catalog_path())
+    car = V3Vehicle("WAUZZZ4M0MD123456", "Audi", "Q8", "", "DE")
+    profile = DevelopmentProfile(model, car.context)
+    report = build_status_report(car, profile)
+    family = next(
+        item for item in report["family_discovery"] if item["id"] == "ownersmanual"
+    )
+    assert family["read_scan"] is True
+    assert family["operations"] == 1
+    assert family["tested_operations"] == 0
+    assert family["observations"] == []
+    operation = next(
+        item
+        for item in report["operations"]
+        if item["operation"] == "ownersmanual.session.entry"
+    )
+    assert operation["applicability"] == "applicable"
+    assert not operation["active"]

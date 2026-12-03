@@ -84,6 +84,8 @@ Connected means a delivered or acknowledged unchanged dataset, not fresh vehicle
 
 ## Engineering Workbench
 
+The Owner's Manual discovery family provides one explicit test of the official VIN-selected public entry (English). It reports the HTTP result without following redirects, retaining cookies or reading the response body. It is not a native Audi authentication flow or evidence that the protected `/rdw/man/v1/?usage=web` and `/rdw/res/v1/imagesurl` endpoints are available to Home Assistant. If browser interaction is required, use the existing official manual link. No periodic request, provider credentials, vehicle metadata mapping or image fallback is added by this test.
+
 Enable the optional Engineering workspace under **Audi Connect application** as an HA administrator. Open **Audi Connect**, select the vehicle in My garage, then choose **Engineering**. Ordinary HA use does not require the workspace.
 
 - **Overview**: current findings, health and vehicle capture. Use **Download trip archive (JSON)** to export the selected vehicle's complete locally observed completed-trip archive (up to 10,000 records) in a single read-only snapshot, without an Audi request or Recorder history export. It contains private trip times, distances and consumption, not raw payloads, VIN or trip IDs; keep the file private. A zero-record archive is valid; it does not imply that the vehicle has never travelled.
