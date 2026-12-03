@@ -807,5 +807,14 @@
         "name": "Position"
       }
     }
+  },
+  "common": {
+    "stop_still_charging": "Audi indique que la recharge continue après STOP.",
+    "stop_rejected": "Audi a rejeté la demande STOP ; l’état de recharge actuel n’est pas confirmé.",
+    "stop_unconfirmed": "L’arrêt de la recharge n’a pas pu être confirmé.",
+    "stop_check": "Vérifiez l’état réel de recharge dans myAudi ou sur la borne.",
+    "stop_no_retry": "Aucune nouvelle tentative n’a été envoyée.",
+    "stop_no_further_retry": "Aucun autre STOP automatique ne sera envoyé.",
+    "stop_title": "Audi Connect : {vehicle} arrêt de recharge"
   }
 }

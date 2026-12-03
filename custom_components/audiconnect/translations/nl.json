@@ -742,5 +742,14 @@
         "keep": "Huidige verbinding behouden"
       }
     }
+  },
+  "common": {
+    "stop_still_charging": "Audi meldt na STOP nog steeds dat de auto laadt.",
+    "stop_rejected": "Audi heeft het STOP-commando geweigerd; de actuele laadstatus is niet bevestigd.",
+    "stop_unconfirmed": "Het stoppen van het laden kon niet worden bevestigd.",
+    "stop_check": "Controleer de werkelijke laadstatus in myAudi of aan de laadpaal.",
+    "stop_no_retry": "Er is geen nieuwe poging verstuurd.",
+    "stop_no_further_retry": "Er wordt geen verdere automatische STOP verstuurd.",
+    "stop_title": "Audi Connect: {vehicle} laden stoppen"
   }
 }

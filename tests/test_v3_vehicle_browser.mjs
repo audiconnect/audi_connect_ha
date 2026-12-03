@@ -218,6 +218,22 @@ function browserJourney() {
       "Stale lock must not choose direct unlock",
     );
     const start = calls.length;
+    let moreInfo;
+    panel.addEventListener("hass-more-info", (event) => {
+      moreInfo = event.detail.entityId;
+    });
+    root.querySelector(".hero h1 button[data-details]").click();
+    assert(moreInfo === "sensor.model", "Native model popup");
+    root.querySelector(".energy button[data-details]").click();
+    assert(moreInfo === "sensor.battery", "Native battery popup");
+    tab("Vehicle & Documents");
+    const identity = root.querySelectorAll(
+      ".status-row[data-entity='sensor.model'][data-details]",
+    );
+    assert(identity.length === 2, "Model and year link to the native entity");
+    identity[1].click();
+    assert(moreInfo === "sensor.model", "Native model-year popup");
+    assert(calls.length === start, "Inspection must not dispatch");
     tab("Charging");
     assert(root.querySelector(".charge-panel"), "Specialized charging");
     assert(calls.length === start, "Navigation must not dispatch");

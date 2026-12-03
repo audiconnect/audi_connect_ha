@@ -964,5 +964,14 @@
         "name": "Position"
       }
     }
+  },
+  "common": {
+    "stop_still_charging": "Audi still reports charging after STOP.",
+    "stop_rejected": "Audi rejected the charging STOP request; current state unconfirmed.",
+    "stop_unconfirmed": "Charging STOP could not be confirmed.",
+    "stop_check": "Check the actual charging status in myAudi or at the charger.",
+    "stop_no_retry": "No retry was sent.",
+    "stop_no_further_retry": "No further automatic STOP will be sent.",
+    "stop_title": "Audi Connect: {vehicle} charging STOP"
   }
 }
