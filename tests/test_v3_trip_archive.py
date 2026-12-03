@@ -303,3 +303,11 @@ def test_period_efficiency_uses_matched_distance_weighted_records_before_paging(
         "distance_km": 0,
         "reported_count": 0,
     }
+
+
+def test_restored_longterm_scope_rejects_explicit_shortterm_record():
+    from custom_components.audiconnect.v3.trip_archive import merge_snapshots
+
+    row = normalize_cariad_history({"data": [_row()]})[0]
+    assert merge_snapshots({"longterm_current": row, "longterm_reset": row}) == {}
+    assert merge_snapshots({"shortterm_current": row})["shortterm_current"] == row

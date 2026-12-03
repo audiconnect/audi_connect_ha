@@ -378,7 +378,7 @@ async def test_independent_family_reads_overlap_and_publish_through_shared_write
         optional_started.set()
         await native_started.wait()
         payload = {"vin": VIN, "Data": [sample("52", now.isoformat())]}
-        return [(car, profile, payload, now, now.isoformat(), (now, "test.zip"))]
+        return [(car, profile, payload, now, now.isoformat(), (now, "test.zip", True))]
 
     status._poll_native_status = native
     status._poll_data_act = optional
@@ -506,7 +506,7 @@ async def test_slow_optional_family_does_not_delay_native_publish():
                 {"vin": VIN, "Data": [sample("53", now.isoformat())]},
                 now,
                 now.isoformat(),
-                (now, "test.zip"),
+                (now, "test.zip", True),
             )
         ]
 
@@ -2061,3 +2061,96 @@ def test_maintenance_source_disagreement_is_evidence_not_conversion(
     assert row["selected"]["value"] == 15300
     assert car.family_readings[ident]["eu_data_act"]["value"] == optional_value
     assert car.readings[ident] == before
+
+
+@pytest.mark.parametrize("delivered", ["dataset_received", "no_new_dataset"])
+@pytest.mark.parametrize(
+    "failed", ["unavailable", "subscription_unavailable", "vehicle_access_denied"]
+)
+def test_mixed_data_act_delivery_reports_partial_account_health(delivered, failed):
+    from types import SimpleNamespace
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+    from custom_components.audiconnect.v3.status_engine import StatusEngine
+
+    other = "WAUZZZ4M0MD123457"
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    affected = V3Vehicle(other, "Audi", "Q5", "q5", "DE")
+    client = DataActClient(None)
+    client.delivery_states.update({VIN: delivered, other: failed})
+    status = StatusEngine(
+        hass=None,
+        entry=None,
+        auth=SimpleNamespace(data_act_client=client),
+        transport=None,
+        storage=None,
+        vehicles={VIN.lower(): car, other.lower(): affected},
+        profiles={},
+        discover=None,
+        known_inventory=None,
+        operation_request=None,
+        api_record=None,
+    )
+    report = status.data_act_poll_status()
+    assert report["result"] == delivered
+    assert report["connection_state"] == "partial"
+    assert report["delivery_states"] == {delivered: 1, failed: 1}
+    assert status.data_act_poll_status(car)["connection_state"] == "connected"
+    assert status.data_act_poll_status(affected)["connection_state"] == failed
+    status._data_act_processing_failed = True
+    assert status.data_act_poll_status()["connection_state"] == "unavailable"
+    client.authorization_required = True
+    assert status.data_act_poll_status()["connection_state"] == "authorization_required"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("has_data", [False, True])
+async def test_acknowledged_zip_retains_content_state_on_repeat_and_recovery(has_data):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+    from custom_components.audiconnect.v3.status_engine import StatusEngine
+
+    now = datetime.now(UTC)
+    listing = [{"name": "dataset.zip", "createdOn": now.isoformat()}]
+    client = DataActClient(None)
+    client._json = AsyncMock(
+        side_effect=[
+            {"Identifier": "existing"},
+            listing,
+            listing,
+            DataActUnavailable("temporary failure"),
+            listing,
+        ]
+    )
+    data = [sample("52")] if has_data else []
+    client._get = AsyncMock(return_value=archive({"vin": VIN, "Data": data}))
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    status = StatusEngine(
+        hass=None,
+        entry=None,
+        auth=SimpleNamespace(data_act_client=client),
+        transport=None,
+        storage=None,
+        vehicles={VIN.lower(): car},
+        profiles={},
+        discover=None,
+        known_inventory=None,
+        operation_request=None,
+        api_record=None,
+    )
+    status._data_act_attempt_at = now
+    result = await client.latest(VIN)
+    client.acknowledge(VIN, result[2])
+    expected = "connected" if has_data else "awaiting_data"
+    assert status.data_act_poll_status(car)["connection_state"] == expected
+    assert await client.latest(VIN) is None
+    assert status.data_act_poll_status(car)["connection_state"] == expected
+    with pytest.raises(DataActUnavailable):
+        await client.latest(VIN)
+    assert status.data_act_poll_status(car)["connection_state"] == "unavailable"
+    assert await client.latest(VIN) is None
+    assert status.data_act_poll_status(car)["connection_state"] == expected
+    assert client.delivery_diagnostics[VIN]["portal_file_created"] == now.isoformat()
+    assert client._get.await_count == 1
