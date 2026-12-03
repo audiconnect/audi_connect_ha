@@ -90,9 +90,10 @@ function browserJourney() {
       "sensor.bev_model": read("Q4 test model", { vehicle_type: "bev" }),
       "sensor.bev_battery": read("62", { unit_of_measurement: "%" }),
       "sensor.bev_charge": read("ready"),
-      "sensor.model": read("Audi Q8 55 TFSI e quattro", {
+      "sensor.model": read("Audi Q8 SUV TFSI e 55 TFSI e quattro tiptronic", {
         model_year: 2025,
         presentation_source: "manufacturer",
+        identity_restored: true,
         vehicle_type: "phev",
       }),
       "sensor.battery": read("78", {
@@ -239,6 +240,12 @@ function browserJourney() {
         root.textContent.includes("25.9 kWh") &&
         root.textContent.includes("Model reference, not measured vehicle data"),
       "Reviewed reference values are separate from live data",
+    );
+    assert(
+      root.textContent.includes("Model series assembly location") &&
+        root.textContent.includes("Bratislava, Slovakia") &&
+        root.querySelector("a[href$='profile-of-location-14530']"),
+      "Assembly location is explicitly model-level with official source",
     );
     const rescue = root.querySelector("a[href$='Hybrid_EN.pdf']");
     assert(
