@@ -934,5 +934,14 @@
         "name": "Position"
       }
     }
+  },
+  "common": {
+    "stop_still_charging": "Audi meldet nach STOP weiterhin einen Ladevorgang.",
+    "stop_rejected": "Audi hat den STOP-Befehl abgelehnt; der aktuelle Ladezustand ist nicht bestätigt.",
+    "stop_unconfirmed": "Der Ladestopp konnte nicht bestätigt werden.",
+    "stop_check": "Prüfen Sie den tatsächlichen Ladestatus in myAudi oder an der Ladestation.",
+    "stop_no_retry": "Es wurde kein erneuter STOP gesendet.",
+    "stop_no_further_retry": "Es wird kein weiterer automatischer STOP gesendet.",
+    "stop_title": "Audi Connect: {vehicle} Ladestopp"
   }
 }

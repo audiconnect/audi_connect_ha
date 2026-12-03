@@ -1175,3 +1175,53 @@ def test_native_charging_duration_rejects_large_sentinel_without_eta():
     assert reading["value"] is None
     assert reading["reason"] == "duration_out_of_range"
     assert vehicle.readings["charging_complete_time"]["value"] is None
+
+
+def test_timer_order_does_not_conflict_but_changed_schedule_does():
+    vehicle, profile, now = car(), Profile(), datetime.now(UTC)
+    captured = now - timedelta(days=219)
+    timers = [
+        {
+            "id": 1,
+            "enabled": False,
+            "preferredChargingTimes": [
+                {"id": 1, "enabled": True, "startTimeLocal": "10:26"},
+                {"id": 2, "enabled": False, "startTimeLocal": "12:00"},
+            ],
+        },
+        {"id": 2, "enabled": False},
+    ]
+
+    def observe():
+        observe_read_only(
+            vehicle,
+            profile,
+            {
+                "chargingTimers": {
+                    "chargingTimersStatus": {
+                        "value": {
+                            "carCapturedTimestamp": captured.isoformat(),
+                            "timeInCar": "",
+                            "timers": timers,
+                        }
+                    }
+                }
+            },
+            now,
+        )
+
+    observe()
+    timers[0]["preferredChargingTimes"].reverse()
+    timers.reverse()
+    observe()
+    detail = vehicle.readings["charging_timers_detail"]
+    assert detail["status"] == "readable_but_stale"
+    assert detail["captured"] == captured.isoformat()
+    assert vehicle.readings["charging_timer_enabled_count"]["value"] == 0
+    timers[0]["enabled"] = True
+    observe()
+    assert (
+        vehicle.readings["charging_timers_detail"]["reason"]
+        == "conflicting_source_values"
+    )
+    assert vehicle.readings["charging_timer_enabled_count"]["status"] == "invalid_value"

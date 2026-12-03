@@ -1533,22 +1533,31 @@ class V3Engine:
             "retry_disabled",
             "no_correlated_terminal_timeout",
         ):
-            message = "Audi still reports charging after STOP."
+            outcome = "stop_still_charging"
         elif record.state == "rejected":
-            message = (
-                "Audi rejected the charging STOP request; current state unconfirmed."
-            )
+            outcome = "stop_rejected"
         else:
-            message = "Charging STOP could not be confirmed."
+            outcome = "stop_unconfirmed"
         from homeassistant.components import persistent_notification
+        from homeassistant.helpers.translation import async_get_translations
 
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language, "common", integrations=[DOMAIN]
+        )
+        # Loading translations may yield to a newer command or unload.
+        if not self.commands.charging_stop_retry_current(
+            car, profile, original, child=record if linked else None, verification=True
+        ):
+            return
+        prefix = f"component.{DOMAIN}.common."
+        message = [translations[prefix + outcome], translations[prefix + "stop_check"]]
+        if not linked:
+            message.append(translations[prefix + "stop_no_retry"])
+        message.append(translations[prefix + "stop_no_further_retry"])
         persistent_notification.async_create(
             self.hass,
-            message
-            + " Check the actual charging status in myAudi or at the charger. "
-            + ("No retry was sent. " if not linked else "")
-            + "No further automatic STOP will be sent.",
-            title=f"Audi Connect: {car.name} charging STOP",
+            " ".join(message),
+            title=translations[prefix + "stop_title"].format(vehicle=car.name),
             notification_id=f"{DOMAIN}_charging_stop_{original.command_id}",
         )
 

@@ -95,7 +95,7 @@ def _timer(row):
     )
     if isinstance(row.get("preferredChargingTimes"), list):
         result["preferred_charging_times"] = _array(
-            row["preferredChargingTimes"], _preferred_window, 12
+            row["preferredChargingTimes"], _preferred_window, 12, unordered_ids=True
         )
     if isinstance(single, dict):
         result.update(
@@ -298,17 +298,24 @@ def _request_status(row, *, climate=False):
     return result
 
 
-def _array(rows, normalizer, limit):
+def _array(rows, normalizer, limit, *, unordered_ids=False):
     if not isinstance(rows, list):
         return None
     values = [normalizer(row) for row in rows[:limit]]
+    items = [row for row in values if row is not None]
+    complete = len(rows) <= limit and len(items) == len(rows)
+    if unordered_ids and complete:
+        # Timer IDs identify schedules, not their position in the response.
+        # Only normalize complete, uniquely identified lists.
+        ids = [row.get("id") for row in items]
+        if None not in ids and len(set(ids)) == len(ids):
+            items.sort(key=lambda row: (type(row["id"]).__name__, row["id"]))
     return {
-        "items": [row for row in values if row is not None],
+        "items": items,
         "received_count": len(rows),
-        "normalized_count": sum(row is not None for row in values),
+        "normalized_count": len(items),
         "truncated": len(rows) > limit,
-        "all_items_recognized": len(rows) <= limit
-        and all(row is not None for row in values),
+        "all_items_recognized": complete,
     }
 
 
@@ -397,7 +404,9 @@ def observe_structured(
     ):
         block = read_json_path(payload, path)
         if isinstance(block, dict) and field in block:
-            data = _array(block.get(field), normalizer, limit)
+            data = _array(
+                block.get(field), normalizer, limit, unordered_ids=normalizer is _timer
+            )
             if data is not None and normalizer is _timer:
                 data["vehicle_time"] = _zoned_datetime(block.get("timeInCar"))
             put(

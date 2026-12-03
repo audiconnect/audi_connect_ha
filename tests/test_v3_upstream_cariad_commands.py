@@ -25,6 +25,28 @@ CASES = (
 )
 
 
+@pytest.fixture
+def native_notification_translations(monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+    from homeassistant.helpers import translation
+
+    messages = json.loads(
+        (catalog_path().parents[1] / "translations/en.json").read_text()
+    )["common"]
+    monkeypatch.setattr(
+        translation,
+        "async_get_translations",
+        AsyncMock(
+            return_value={
+                f"component.audiconnect.common.{key}": value
+                for key, value in messages.items()
+            }
+        ),
+    )
+    return SimpleNamespace(config=SimpleNamespace(language="en"))
+
+
 def make_engine():
     model = CapabilityRegistry.from_json_file(catalog_path())
     car = V3Vehicle(
@@ -1027,7 +1049,13 @@ async def test_charging_stop_recovery_requires_exact_timeout_and_fresh_native_st
     ],
 )
 async def test_second_stop_reports_failure_or_unconfirmed_once(
-    monkeypatch, outcome, readback, current, superseded, notice
+    monkeypatch,
+    native_notification_translations,
+    outcome,
+    readback,
+    current,
+    superseded,
+    notice,
 ):
     from unittest.mock import AsyncMock, Mock
 
@@ -1036,7 +1064,7 @@ async def test_second_stop_reports_failure_or_unconfirmed_once(
     from custom_components.audiconnect.v3.command_journal import CommandRecord
 
     engine, car = make_engine()
-    engine.hass = object()
+    engine.hass = native_notification_translations
     profile = engine.profiles[VIN.lower()]
     first = CommandRecord.begin(
         "charging", "stop", "cariad.charging.stop", datetime.now(UTC).timestamp()
@@ -1280,7 +1308,9 @@ def test_linked_stop_timeout_is_evidence_not_retry_authority():
 
 
 @pytest.mark.asyncio
-async def test_skipped_stop_recovery_notifies_without_second_write(monkeypatch):
+async def test_skipped_stop_recovery_notifies_without_second_write(
+    monkeypatch, native_notification_translations
+):
     from unittest.mock import Mock
 
     from homeassistant.components import persistent_notification
@@ -1288,7 +1318,7 @@ async def test_skipped_stop_recovery_notifies_without_second_write(monkeypatch):
     from custom_components.audiconnect.v3.command_journal import CommandRecord
 
     engine, _car = make_engine()
-    engine.hass = object()
+    engine.hass = native_notification_translations
     engine.entry.options["v3_charging_stop_retry"] = True
     profile = engine.profiles[VIN.lower()]
     first = CommandRecord.begin(
@@ -1314,7 +1344,7 @@ async def test_skipped_stop_recovery_notifies_without_second_write(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("final_state", ["readyForCharging", "charging"])
 async def test_recovery_uses_only_targeted_reads_for_both_attempts(
-    monkeypatch, final_state
+    monkeypatch, native_notification_translations, final_state
 ):
     from datetime import timedelta
     from unittest.mock import Mock
@@ -1326,7 +1356,7 @@ async def test_recovery_uses_only_targeted_reads_for_both_attempts(
     from custom_components.audiconnect.v3.operation_revision import operation_revision
 
     engine, car = make_engine()
-    engine.hass = object()
+    engine.hass = native_notification_translations
     engine.entry.options["v3_charging_stop_retry"] = True
     profile = engine.profiles[VIN.lower()]
     route = "cariad.charging.stop"
