@@ -109,7 +109,6 @@ async def test_v3_setup_keeps_optional_channel_only_after_valid_inventory(
     portal = SimpleNamespace(
         data_act_client=object() if portal_enabled else None,
         async_close_data_act=AsyncMock(),
-        async_close_myaudi=AsyncMock(),
     )
     engine = SimpleNamespace(
         auth=portal,
@@ -119,15 +118,37 @@ async def test_v3_setup_keeps_optional_channel_only_after_valid_inventory(
     entry = SimpleNamespace(
         entry_id="test",
         data={integration.CONF_REFRESH_TOKEN: "test-token"},
-        options={integration.V3_RUNTIME_OPTION: integration.V3_ENABLED},
+        options={
+            integration.V3_RUNTIME_OPTION: integration.V3_ENABLED,
+            "v3_data_act_enabled": portal_enabled,
+            "v3_data_act_email": "data-act@example.invalid",
+            "v3_data_act_password": "separate-secret",
+            "v3_myaudi_enabled": True,
+            "v3_myaudi_email": "retired@example.invalid",
+            "v3_myaudi_password": "retired-secret",
+            "local_dealers": {"test": {"name": "Dealer"}},
+        },
         async_on_unload=Mock(),
         add_update_listener=Mock(),
     )
     forward = AsyncMock(
         side_effect=RuntimeError("platform setup failed") if platform_failure else None
     )
+    original_data = dict(entry.data)
+    expected_options = {
+        key: value
+        for key, value in entry.options.items()
+        if not key.startswith("v3_myaudi_")
+    }
+
+    def update_entry(target, *, options):
+        target.options = options
+
     hass = SimpleNamespace(
-        config_entries=SimpleNamespace(async_forward_entry_setups=forward),
+        config_entries=SimpleNamespace(
+            async_forward_entry_setups=forward,
+            async_update_entry=Mock(side_effect=update_entry),
+        ),
         async_add_executor_job=AsyncMock(return_value=object()),
     )
     setup_panel = AsyncMock(
@@ -160,14 +181,18 @@ async def test_v3_setup_keeps_optional_channel_only_after_valid_inventory(
         assert not coordinator.last_update_success
         setup_panel.assert_awaited_once_with(hass)
 
+    hass.config_entries.async_update_entry.assert_called_once_with(
+        entry, options=expected_options
+    )
+    assert entry.options == expected_options
+    assert entry.data == original_data
+
     if not portal_enabled or platform_failure:
         setup_panel.assert_not_awaited()
         engine.status.async_stop_data_act.assert_awaited_once()
         portal.async_close_data_act.assert_awaited_once()
-        portal.async_close_myaudi.assert_awaited_once()
     else:
         portal.async_close_data_act.assert_not_awaited()
-        portal.async_close_myaudi.assert_not_awaited()
 
 
 @pytest.mark.parametrize("other_change", [None, "options", "data", "v2"])

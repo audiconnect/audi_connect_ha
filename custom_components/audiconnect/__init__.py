@@ -480,6 +480,15 @@ def _async_cleanup_orphaned_devices(
 
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Set up Audi Connect from a config entry."""
+    # Retire only the independent website provider; keep native credentials and
+    # Data Act unchanged. No version bump, so V2/older TEST rollback still works.
+    options = dict(config_entry.options)
+    retired = ("v3_myaudi_enabled", "v3_myaudi_email", "v3_myaudi_password")
+    if any(key in options for key in retired):
+        for key in retired:
+            options.pop(key, None)
+        hass.config_entries.async_update_entry(config_entry, options=options)
+
     # Accept whichever credential the entry actually holds, regardless of region:
     # device-code was offered everywhere in 2.2.1b1/b2, so a non-European entry can
     # hold a perfectly good refresh token. Only prompt when neither is present.
@@ -601,7 +610,6 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         if selected_v3:
             await engine.status.async_stop_data_act()
             await engine.auth.async_close_data_act()
-            await engine.auth.async_close_myaudi()
         raise
     return True
 
@@ -621,7 +629,6 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
 
         await runtime.v3.status.async_stop_data_act()
         await runtime.v3.auth.async_close_data_act()
-        await runtime.v3.auth.async_close_myaudi()
         await async_remove_vehicle_dashboard(hass, config_entry.entry_id)
 
     if not any(
