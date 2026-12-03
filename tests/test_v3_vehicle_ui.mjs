@@ -1202,3 +1202,65 @@ test("selected authorized vehicle manual uses Base64 VIN and HA locale", () => {
   assert.equal(panel.manualURL(), "https://ownersmanual.audi.com/home/nl_NL");
   assert.equal(calls.length, 0);
 });
+
+test("public model reference is scoped, localized and separate from live data", () => {
+  const { panel, calls } = fixture();
+  const state = panel._hass.states["sensor.model"];
+  state.state = "Audi Q8 TFSI e 55 TFSI e quattro 290(394) kW(PS) tiptronic";
+  state.attributes = {
+    presentation_source: "manufacturer",
+    model_year: "2025",
+  };
+  panel._hass.language = "nl_BE";
+  panel.tab = "Vehicle & Documents";
+  panel.render();
+  assert.match(panel.shadowRoot.innerHTML, /Fabrikantspecificaties/);
+  assert.match(panel.shadowRoot.innerHTML, /25,9 kWh/);
+  assert.match(panel.shadowRoot.innerHTML, /22 kWh/);
+  assert.match(panel.shadowRoot.innerHTML, /7,4 kW/);
+  assert.match(panel.shadowRoot.innerHTML, /225 min/);
+  assert.match(panel.shadowRoot.innerHTML, /geen gemeten voertuiggegevens/);
+  assert.match(panel.shadowRoot.innerHTML, /Hybrid_NL\.pdf/);
+  assert.match(panel.officialDocuments(true), /Hybrid_NL\.pdf/);
+  for (const [language, code] of [
+    ["fr-BE", "FR"],
+    ["de-AT", "DE"],
+    ["en-GB", "EN"],
+    ["es", "EN"],
+    ["constructor", "EN"],
+  ]) {
+    panel._hass.language = language;
+    assert.ok(panel.officialDocuments().includes("Hybrid_" + code + ".pdf"));
+  }
+  state.state = "Audi Q8 60 TFSI e quattro";
+  assert.ok(panel.publicReferenceHTML());
+  for (const name of [
+    "Audi Q8",
+    "Audi Q8 e-tron",
+    "Audi Q7 55 TFSI e quattro",
+    "unknown",
+    "unavailable",
+  ]) {
+    state.state = name;
+    assert.equal(panel.publicReferenceHTML(), "");
+    assert.doesNotMatch(panel.officialDocuments(), /Hybrid_.*\.pdf/);
+  }
+  state.state = "Audi Q8 55 TFSI e quattro";
+  for (const year of ["2024", "2022", "2026", ""]) {
+    state.attributes.model_year = year;
+    assert.equal(panel.publicReferenceHTML(), "");
+  }
+  state.attributes.model_year = "2025";
+  state.attributes.presentation_source = "ha_registry_last_known";
+  assert.equal(panel.publicReferenceHTML(), "");
+  state.attributes.presentation_source = "manufacturer";
+  panel.current().entities = [lock, target];
+  assert.equal(panel.publicReferenceHTML(), "");
+  panel.current().entities.push(model);
+  panel._hass.connected = false;
+  assert.equal(panel.publicReferenceHTML(), "");
+  panel._hass.connected = true;
+  panel.revalidating = true;
+  assert.equal(panel.publicReferenceHTML(), "");
+  assert.equal(calls.length, 0);
+});

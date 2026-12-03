@@ -90,8 +90,9 @@ function browserJourney() {
       "sensor.bev_model": read("Q4 test model", { vehicle_type: "bev" }),
       "sensor.bev_battery": read("62", { unit_of_measurement: "%" }),
       "sensor.bev_charge": read("ready"),
-      "sensor.model": read("Q8 test model", {
+      "sensor.model": read("Audi Q8 55 TFSI e quattro", {
         model_year: 2025,
+        presentation_source: "manufacturer",
         vehicle_type: "phev",
       }),
       "sensor.battery": read("78", {
@@ -233,6 +234,17 @@ function browserJourney() {
     assert(identity.length === 2, "Model and year link to the native entity");
     identity[1].click();
     assert(moreInfo === "sensor.model", "Native model-year popup");
+    assert(
+      root.textContent.includes("Manufacturer specifications") &&
+        root.textContent.includes("25.9 kWh") &&
+        root.textContent.includes("Model reference, not measured vehicle data"),
+      "Reviewed reference values are separate from live data",
+    );
+    const rescue = root.querySelector("a[href$='Hybrid_EN.pdf']");
+    assert(
+      rescue?.target === "_blank" && rescue.rel.includes("noreferrer"),
+      "Official rescue PDF is an explicit external link",
+    );
     assert(calls.length === start, "Inspection must not dispatch");
     tab("Charging");
     assert(root.querySelector(".charge-panel"), "Specialized charging");
@@ -334,6 +346,10 @@ function browserJourney() {
     tab("Service & Health");
     assert(root.textContent.includes("Test city"), "Local service contact");
     assert(
+      root.querySelector("a[href$='Hybrid_EN.pdf']"),
+      "Service rescue PDF",
+    );
+    assert(
       [...root.querySelectorAll("h2")].filter(
         (heading) => heading.textContent === "Service contact",
       ).length === 1,
@@ -387,6 +403,13 @@ function browserJourney() {
       root.querySelectorAll(".energy-grid .energy").length === 1,
       "ICE fuel only",
     );
+    tab("Vehicle & Documents");
+    assert(
+      !root.textContent.includes("Manufacturer specifications") &&
+        !root.querySelector("a[href$='Hybrid_EN.pdf']"),
+      "No PHEV reference on another vehicle",
+    );
+    tab("Overview");
     select("bev-car");
     assert(
       root.querySelector("nav button[data-tab='Charging']"),

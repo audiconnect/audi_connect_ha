@@ -135,6 +135,32 @@ const DOCS = [
   ["myAudi", "https://my.audi.com/"],
   ["EU Data Act", "https://eu-data-act.vwgroup-datahub.com/"],
 ];
+// Reviewed public model references, not VIN-specific build data or live telemetry.
+// Add another record only with verified model/year applicability and source URLs.
+const PUBLIC_MODEL_REFERENCES = [
+  {
+    model:
+      /^(?:audi )?q8(?: suv)? (?:tfsi e|(?:55|60) tfsi e)(?: quattro)?(?: (?:290|360)\s*\(\s*(?:394|490)\s*\) kw\(ps\) tiptronic)?$/i,
+    years: ["2025"],
+    title: "Audi Q8 TFSI e",
+    source:
+      "https://www.audi.com/en/media-releases/maximum-efficiency-in-ample-space-the-new-audi-q7-tfsi-e-quattro-and-q8-tfsi-e-quattro-16001",
+    modelDocument: "https://www.audi.com/en/audi-q8-tfsi-e-quattro-15964",
+    rescue: {
+      nl: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_NL.pdf",
+      fr: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_FR.pdf",
+      de: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_DE.pdf",
+      en: "https://media.audi.com/is/content/audi/microsites/audi-com/en/rescue/rescue-data-sheets/datenblaetter/q8/Audi_Q8_TFSIe_SUV_2024_5d_Hybrid_EN.pdf",
+    },
+    values: [
+      ["Gross battery capacity", 25.9, "kWh"],
+      ["Net battery capacity", 22, "kWh"],
+      ["Maximum AC charging power", 7.4, "kW"],
+      ["Nominal full charging time", 225, "min"],
+      ["Engine displacement", 3, "l"],
+    ],
+  },
+];
 function imageURL(value) {
   try {
     const url = new URL(value);
@@ -484,10 +510,13 @@ class AudiVehiclePanel extends HTMLElement {
       void this.mountEngineering();
     }
   }
+  userLanguage() {
+    return String(this._hass?.language || "en")
+      .toLowerCase()
+      .replace(/_/g, "-");
+  }
   tr(label) {
-    const lang = String(this._hass?.language || "en")
-      .split("-")[0]
-      .toLowerCase();
+    const lang = this.userLanguage().split("-")[0];
     const index = ["nl", "fr", "de"].indexOf(lang);
     return index >= 0 ? this.labels[label]?.[index] || label : label;
   }
@@ -1803,6 +1832,59 @@ class AudiVehiclePanel extends HTMLElement {
       "</section>"
     );
   }
+  publicModelReference() {
+    const state = this.reading("sensor.model");
+    if (
+      this._hass?.connected === false ||
+      !available(state) ||
+      state.attributes?.presentation_source !== "manufacturer"
+    )
+      return undefined;
+    const model = String(state.state)
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/\bTFSI e (\d{2}) TFSI e\b/gi, "$1 TFSI e");
+    const year = String(state.attributes.model_year || "");
+    const matches = PUBLIC_MODEL_REFERENCES.filter(
+      (reference) =>
+        reference.years.includes(year) && reference.model.test(model),
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+  publicReferenceHTML() {
+    const reference = this.publicModelReference();
+    if (!reference) return "";
+    const language = this.userLanguage().split("-")[0];
+    const locale = ["nl", "fr", "de"].includes(language) ? language : "en";
+    return (
+      '<section class="status-card"><h2>' +
+      esc(this.tr("Manufacturer specifications")) +
+      '</h2><p class="muted">' +
+      esc(
+        reference.title +
+          " · " +
+          this.reading("sensor.model").attributes.model_year,
+      ) +
+      " · " +
+      esc(this.tr("Model reference, not measured vehicle data")) +
+      "</p>" +
+      reference.values
+        .map(
+          ([label, value, unit]) =>
+            '<div class="status-row"><span>' +
+            esc(this.tr(label)) +
+            '</span><span class="status-value">' +
+            esc(value.toLocaleString(locale) + " " + unit) +
+            "</span></div>",
+        )
+        .join("") +
+      '<div class="actions"><a href="' +
+      esc(reference.source) +
+      '" target="_blank" rel="noopener noreferrer">' +
+      esc(this.tr("Audi source")) +
+      " ↗</a></div></section>"
+    );
+  }
   officialDocuments(maintenance = false) {
     const links = maintenance
       ? [
@@ -1813,6 +1895,18 @@ class AudiVehiclePanel extends HTMLElement {
           label,
           label === "Owner's Manual" ? this.manualURL() : url,
         ]);
+    const reference = this.publicModelReference();
+    if (reference) {
+      const language = this.userLanguage().split("-")[0];
+      links.push([
+        "Rescue sheet (PDF)",
+        Object.hasOwn(reference.rescue, language)
+          ? reference.rescue[language]
+          : reference.rescue.en,
+      ]);
+      if (!maintenance)
+        links.push(["Technical model information", reference.modelDocument]);
+    }
     return (
       "<section><h2>" +
       esc(
@@ -1845,9 +1939,7 @@ class AudiVehiclePanel extends HTMLElement {
     );
   }
   manualURL() {
-    const language = String(this._hass?.language || "en")
-      .toLowerCase()
-      .replace("_", "-");
+    const language = this.userLanguage();
     const locale = {
       nl: "nl_NL",
       "nl-nl": "nl_NL",
@@ -3021,7 +3113,8 @@ class AudiVehiclePanel extends HTMLElement {
           if (dealer) used.add(dealer.entity_id);
         }
         if (this.tab === "Vehicle & Documents")
-          body += this.identityDetails(modelState, used);
+          body +=
+            this.identityDetails(modelState, used) + this.publicReferenceHTML();
         if (this.tab === "Trips & Consumption") {
           const history = this.row("sensor.trip_history");
           if (history) used.add(history.entity_id);
