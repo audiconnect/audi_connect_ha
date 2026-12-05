@@ -576,7 +576,7 @@ function workbenchJourney() {
       root.activeElement?.id === "global-search",
       "Filter focus survives update",
     );
-    for (const step of [2, 3, 4, 5, 1]) {
+    for (const step of [2, 4, 5, 1]) {
       const nav = root.querySelector("nav");
       const next = nav.querySelector("button[data-action='step-" + step + "']");
       next.focus();

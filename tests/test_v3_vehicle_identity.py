@@ -238,3 +238,65 @@ def test_graphql_nested_vin_binds_identity_and_media(nested_vin, accepted):
         assert vehicle["core"] == {"modelYear": 2025}
     else:
         assert vehicle is None
+
+
+@pytest.mark.parametrize(
+    "url,duplicate,expected",
+    [
+        ("https://mediaservice.audi.com/render/example.png", False, True),
+        ("https://example.com/render.png", False, False),
+        ("https://mediaservice.audi.com/render/example.png", True, False),
+    ],
+)
+def test_reviewed_image_candidate_is_scoped_and_preserves_identity(
+    url, duplicate, expected
+):
+    from custom_components.audiconnect.v3.engine import V3Engine
+    from custom_components.audiconnect.v3.transport import V3Response
+    from custom_components.audiconnect.v3.identity_cache import capture_identity
+
+    car = V3Vehicle.from_graphql(
+        {
+            "vin": VIN,
+            "vehicle": {"media": {"longName": "Audi Q8"}, "core": {"modelYear": 2025}},
+        },
+        "DE",
+    )
+    now = datetime.now(UTC)
+    car.identity_observed_at = now.isoformat()
+    car.identity_operation = "graphql.inventory.vehicleList"
+    car.identity_restored = True
+    profile = NS(manufacturer_identity=capture_identity(car, retain_model=True))
+    before = (
+        car.model,
+        car.model_year,
+        car.identity_observed_at,
+        car.identity_restored,
+        car.context,
+    )
+    row = {
+        "vin": VIN,
+        "vehicle": {"renderPictures": [{"mediaType": "MYAPN8NB", "url": url}]},
+    }
+    reply = V3Response(
+        200, {"data": {"userVehicles": [row, row] if duplicate else [row]}}, now
+    )
+    selected, candidate = V3Engine._identity_candidate(
+        reply, car, "graphql.inventory.images"
+    )
+    assert url not in str(selected.data)
+    assert (
+        V3Engine._apply_identity_candidate(
+            None, car, profile, candidate, "graphql.inventory.images", now
+        )
+        is expected
+    )
+    assert (
+        car.model,
+        car.model_year,
+        car.identity_observed_at,
+        car.identity_restored,
+        car.context,
+    ) == before
+    assert car.image_url == (url if expected else None)
+    assert profile.manufacturer_identity.get("image_url") == (url if expected else None)

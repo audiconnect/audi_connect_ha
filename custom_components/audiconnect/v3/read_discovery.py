@@ -325,19 +325,21 @@ def summary(profile: Any) -> dict[str, int]:
     }
 
 
-def full_read_plan(profile, context, family):
+def full_read_plan(profile, context, family, *, capability=None):
     """One reviewed fixed GET per distinct path, with explicit exclusions."""
     import string
 
     candidates, excluded = [], []
     seen = set()
     registry = profile.registry
-    for capability, definition in registry.capabilities.items():
-        if not definition.get("status"):
+    for name, definition in registry.capabilities.items():
+        if (capability is not None and name != capability) or not definition.get(
+            "status"
+        ):
             continue
-        resolved = registry.resolve(capability, "status", context)
+        resolved = registry.resolve(name, "status", context)
         allowed = set(resolved["available_operations"])
-        for ident in registry.operations_for(capability, "status"):
+        for ident in registry.operations_for(name, "status"):
             op = registry.operations[ident]
             if op.get("method") != "GET" or op.get("family") != family:
                 continue
@@ -367,9 +369,47 @@ def full_read_plan(profile, context, family):
     # Prioritize not-observed jobs without omitting already batch-observed routes.
     def priority(item):
         job = item[1].split("jobs=", 1)[-1] if "jobs=" in item[1] else None
-        return (profile.job_discovery.get(job) == "observed", item[0])
+        return (
+            profile.job_discovery.get(job) == "observed",
+            registry.operations[item[0]].get("priority", 100),
+            item[0],
+        )
 
     return sorted(candidates, key=priority), excluded
+
+
+# These are the current reviewed native identity reads. Other identity
+# documents remain visible as historical evidence, not bulk scan candidates.
+DISCOVERY_IDENTITY_READS = (
+    "graphql.inventory.vehicleList",
+    "graphql.inventory.images",
+)
+
+
+def capability_read_plan(profile, context, family="all", *, capability=None):
+    """Use the same applicable fixed GET plan for every discovery surface.
+
+    GraphQL has two reviewed read-only documents. Owner's Manual is a
+    separate explicit entry test; Data Act uses its authorized delivery.
+    Neither is silently retried by a cross-family scan.
+    """
+    if capability is not None and capability not in (
+        *profile.registry.capabilities,
+        "vehicle_identity",
+    ):
+        raise ValueError("Unknown discovery capability")
+    plan, excluded = [], []
+    for source in ("cariad", "mbb"):
+        if family not in ("all", source):
+            continue
+        routes, skipped = full_read_plan(
+            profile, context, source, capability=capability
+        )
+        plan.extend(routes)
+        excluded.extend(skipped)
+    if family in ("all", "graphql") and capability in (None, "vehicle_identity"):
+        plan.extend((ident, "") for ident in DISCOVERY_IDENTITY_READS)
+    return plan, excluded
 
 
 STANDALONE_READS = frozenset(

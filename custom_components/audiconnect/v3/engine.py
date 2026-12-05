@@ -54,6 +54,8 @@ from .read_discovery import (
     pending_groups,
     reserve_group,
     full_read_plan,
+    capability_read_plan,
+    DISCOVERY_IDENTITY_READS,
     summary as discovery_summary,
 )
 from ..const import (
@@ -183,8 +185,19 @@ class V3Engine:
             candidate is None
             or candidate.vin.lower() != car.vin.lower()
             or candidate.country != car.country
-            or not (candidate.model or candidate.model_year)
         ):
+            return False
+        if operation == "graphql.inventory.images":
+            from .identity_cache import validated_image
+
+            image = validated_image(candidate.image_url, car.vin)
+            if not image or not capture_identity(car, retain_model=True).get("model"):
+                return False
+            car.image_url = image
+            car.image_status = "observed"
+            profile.manufacturer_identity = capture_identity(car, retain_model=True)
+            return True
+        if not (candidate.model or candidate.model_year):
             return False
         if not candidate.model and not fill_missing:
             # A reviewed native year-only reply must not refresh or replace
@@ -504,6 +517,19 @@ class V3Engine:
             if len(rows) == 1
             else None
         )
+        if candidate is not None and operation == "graphql.inventory.images":
+            from .vehicle import select_vehicle_image
+
+            matching = [
+                row
+                for row in identity_rows(response.data)
+                if isinstance(row, dict)
+                and str(row.get("vin", "")).lower() == car.vin.lower()
+            ]
+            if len(matching) == 1:
+                candidate.image_url = select_vehicle_image(
+                    matching[0].get("vehicle"), car.vin
+                )
         return selected, candidate
 
     def _operation_request(
@@ -838,6 +864,15 @@ class V3Engine:
                 )
             )
         )
+        if operation == "graphql.inventory.images":
+            from .identity_cache import capture_identity
+
+            can_activate = bool(
+                200 <= response.status < 300
+                and candidate
+                and candidate.image_url
+                and capture_identity(car, retain_model=True).get("model")
+            )
         activated = False
         if activate:
             async with self.commands.exclusive():
@@ -870,11 +905,15 @@ class V3Engine:
         self._notify_discovery_change()
         from .vehicle import select_vehicle_image
 
-        image_present = any(
-            select_vehicle_image(row.get("vehicle"), car.vin) is not None
+        matching_images = [
+            row
             for row in identity_rows(response.data)
             if isinstance(row, dict)
             and str(row.get("vin", "")).lower() == car.vin.lower()
+        ]
+        image_present = bool(
+            len(matching_images) == 1
+            and select_vehicle_image(matching_images[0].get("vehicle"), car.vin)
         )
         return {
             "operation": operation,
@@ -899,6 +938,8 @@ class V3Engine:
         *,
         full: bool = False,
         rescan_after: str | None = None,
+        capability: str | None = None,
+        operation: str | None = None,
     ) -> dict[str, Any]:
         """Explicit, bounded read-only API-family sweep, never remote commands.
 
@@ -907,6 +948,30 @@ class V3Engine:
         The API cloud budget remains enforced by V3Transport.
         """
         vehicle = self.require_vehicle(vin)
+        if family == "all" or capability is not None or operation is not None:
+            if operation is not None and (
+                capability is not None or rescan_after is not None
+            ):
+                raise ValueError("Select one read operation or a discovery scope")
+            if operation == MANUAL_ENTRY_OPERATION and family in ("all", MANUAL_FAMILY):
+                return await self.test_family_reads(vin, MANUAL_FAMILY)
+            profile = self.profiles[vehicle.vin.lower()]
+            plan, excluded = capability_read_plan(
+                profile, vehicle.context, family, capability=capability
+            )
+            if operation is not None:
+                plan = [route for route in plan if route[0] == operation]
+                if not plan:
+                    raise ValueError("Operation is not an applicable reviewed read")
+                # Explicit individual retest, regardless of earlier HTTP result.
+                rescan_after = ""
+            return await self._scan_catalog_reads(
+                vehicle,
+                profile,
+                family,
+                rescan_after=rescan_after,
+                reviewed_plan=(plan, excluded),
+            )
         if family == MANUAL_FAMILY:
             from aiohttp import ClientError
 
@@ -1044,9 +1109,15 @@ class V3Engine:
             "note": "Only safe GET requests were sent. Stale cloud data is not current vehicle data.",
         }
 
-    async def _scan_catalog_reads(self, car, profile, family, *, rescan_after=None):
+    async def _scan_catalog_reads(
+        self, car, profile, family, *, rescan_after=None, reviewed_plan=None
+    ):
         """Explicit exhaustive reviewed-route scan, in bounded resumable batches."""
-        plan, excluded = full_read_plan(profile, car.context, family)
+        plan, excluded = (
+            reviewed_plan
+            if reviewed_plan is not None
+            else full_read_plan(profile, car.context, family)
+        )
         results = []
         pending = []
         stopped = None
@@ -1079,12 +1150,40 @@ class V3Engine:
             if attempted >= 12:
                 stopped = "batch_limit"
                 break
-            path = template.format(VIN=car.vin, TYPE="Audi", COUNTRY=car.country)
             attempted += 1
+            if ident in DISCOVERY_IDENTITY_READS:
+                try:
+                    result = await self.test_identity_operation(car.vin, ident)
+                except (TimeoutError, OSError, RuntimeError, ValueError):
+                    self._api_record(profile, ident, "graphql", "POST", None, car.vin)
+                    results.append(
+                        {
+                            "operation": ident,
+                            "http_status": None,
+                            "result": "transport_uncertain",
+                        }
+                    )
+                    stopped = "transport_uncertain"
+                    break
+                results.append(result)
+                if (
+                    result["http_status"] in (401, 403, 429)
+                    or result["http_status"] >= 500
+                    or any(
+                        error.get("reason") == "token_exchange_denied"
+                        for error in result.get("errors", [])
+                    )
+                ):
+                    stopped = "account_or_service_error"
+                    break
+                last_completed = ident
+                continue
+            source = profile.registry.operations[ident]["family"]
+            path = template.format(VIN=car.vin, TYPE="Audi", COUNTRY=car.country)
             try:
-                reply = await self.transport.request(family, "GET", path)
+                reply = await self.transport.request(source, "GET", path)
             except (TimeoutError, OSError, RuntimeError, ValueError):
-                self._api_record(profile, ident, family, "GET", None, car.vin)
+                self._api_record(profile, ident, source, "GET", None, car.vin)
                 results.append(
                     {
                         "operation": ident,
@@ -1094,12 +1193,12 @@ class V3Engine:
                 )
                 stopped = "transport_uncertain"
                 break
-            self._api_record(profile, ident, family, "GET", reply, car.vin)
+            self._api_record(profile, ident, source, "GET", reply, car.vin)
             outcome = "http_ok" if 200 <= reply.status < 300 else "http_error"
             results.append(
                 {"operation": ident, "http_status": reply.status, "result": outcome}
             )
-            if family == "cariad" and "selectivestatus?jobs=" in path:
+            if source == "cariad" and "selectivestatus?jobs=" in path:
                 jobs = tuple(path.rsplit("jobs=", 1)[-1].split(","))
                 record_jobs(profile, jobs, status=reply.status, payload=reply.data)
             # A full engineering scan must not publish readings or trip history.

@@ -17,7 +17,7 @@ V3 is experimental and opt-in. Use a backup or a separate test installation. Fol
 
 1. Enable the optional administrator-only Engineering workspace under **Audi Connect application**. Open Audi Connect, select your vehicle and choose **Engineering**.
 2. In **Overview**, inspect consolidated coverage. Where the source selector is available, choose an API family to investigate its own discovery, mapping and observation evidence. **API Log** shows retained operation evidence.
-3. Use **Capabilities** and **Configure & test** to explore reviewed reads and propose a mapping. Use bounded read-only scans where applicable; respect quota and backoff. Discovery never runs physical commands.
+3. Use **Discovery** to inspect a capability across API families, test one reviewed read or run a bounded scan. Open the existing editors to propose or activate a verified mapping. Respect quota and backoff. Read-only discovery never runs physical commands; use **Qualification** for explicit, consented physical tests.
 4. Validate meaning, units, enum values, capture time and actual behavior against the vehicle or myAudi. Compare sources without assuming the newest delivery contains fresh data.
 5. For supported custom definitions, use **Copy shareable definition** or the copy/paste JSON editor. A definition is not test evidence. Importing it does not execute or activate it.
 6. Share the definition and sanitized evidence in a capability contribution. Maintainers can review the mapping, add regression tests and integrate it into the shared registry.
