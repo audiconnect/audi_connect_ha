@@ -20,6 +20,10 @@ _ALLOWED_FIELDS = frozenset({"VIN", "COUNTRY", "TYPE", "JOBS"})
 _ALLOWED_SCOPE = frozenset({"auth", "region", "vehicle_type", "model_family"})
 _ALLOWED_METHODS = frozenset({"GET", "POST", "PUT"})
 
+MANUAL_FAMILY = "ownersmanual"
+MANUAL_ENTRY_OPERATION = "ownersmanual.session.entry"
+MANUAL_ENTRY_PATH = "/web/rdw/start"
+
 
 @lru_cache(maxsize=1)
 def _builtin_read_paths() -> dict[str, str]:
@@ -201,11 +205,29 @@ class CapabilityRegistry:
                     )
                 ):
                     raise RegistryError("Invalid identity mapping")
-        for op in self.operations.values():
+        manual = self.families.get(MANUAL_FAMILY)
+        if manual is not None and (
+            manual.get("auth") != "public_manual"
+            or manual.get("executor") != "ownersmanual_public_v1"
+        ):
+            raise RegistryError("Unrecognized Owner's Manual discovery family")
+        for ident, op in self.operations.items():
             if not isinstance(op, dict):
                 raise RegistryError("Malformed operation")
             family = self.families.get(op.get("family"))
-            if not isinstance(family, dict) or family.get("auth") not in (
+            if op.get("family") == MANUAL_FAMILY:
+                if (
+                    not isinstance(family, dict)
+                    or ident != MANUAL_ENTRY_OPERATION
+                    or op.get("method") != "GET"
+                    or op.get("path") != MANUAL_ENTRY_PATH
+                    or op.get("delivery") != "manual"
+                    or op.get("request_body") is not None
+                    or op.get("request_variables")
+                    or op.get("response_paths") != []
+                ):
+                    raise RegistryError("Owner's Manual is fixed discovery only")
+            elif not isinstance(family, dict) or family.get("auth") not in (
                 "auth0",
                 "legacy",
             ):
@@ -289,7 +311,11 @@ class CapabilityRegistry:
                     raise RegistryError("Invalid control discovery metadata")
                 for ref in refs:
                     op = self.operations.get(ref)
-                    if op is None or (op["method"] == "GET") != (aspect == "status"):
+                    if (
+                        op is None
+                        or op.get("family") == MANUAL_FAMILY
+                        or (op["method"] == "GET") != (aspect == "status")
+                    ):
                         raise RegistryError("Invalid operation reference")
                     if discovery is not None and not ref.startswith("user."):
                         from .command_parameters import parameter_schema

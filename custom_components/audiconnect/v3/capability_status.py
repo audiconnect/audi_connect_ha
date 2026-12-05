@@ -28,7 +28,7 @@ from .historical_catalog import INVENTORY, ALIAS_OF, CANONICAL_ATTRIBUTES
 from .custom_attributes import attributes_for
 from .attribute_routes import get_read_variant, read_variants
 from .legacy_read_mappings import variant_for as legacy_variant_for
-from .registry import builtin_read_path, selective_status_path
+from .registry import MANUAL_ENTRY_OPERATION, builtin_read_path, selective_status_path
 from .read_discovery import DATA_ACT_DATASET, summary as discovery_summary
 from .transport import (
     INVENTORY_OPERATION,
@@ -853,6 +853,9 @@ def _cockpit(vehicle, profile, rows, controls, *, fast_bindings=None):
             | {row["capability"] for row, _ in declared}
             | ({command.capability} if command else set())
         )
+        if ident == MANUAL_ENTRY_OPERATION:
+            applicable = [True]
+            physical = "not_applicable"
         if ident in IDENTITY_OPERATIONS:
             caps = ["vehicle_identity"]
             active = (

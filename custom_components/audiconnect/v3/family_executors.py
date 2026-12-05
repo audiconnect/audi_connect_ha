@@ -1,17 +1,20 @@
 """Independent API-family request executors for Audi Connect V3.
 
-All executors consume scoped tokens from V3Auth; none creates sessions, reads
+Native executors consume scoped tokens from V3Auth; none creates sessions, reads
 HA config entries, calls the V2 vehicle API, or chooses arbitrary remote hosts.
 MBB mutations are limited to the reviewed climate and RLU contracts.
 """
 
 from __future__ import annotations
 
+import base64
+import re
 from dataclasses import dataclass
 from typing import Any, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from ..const import MYAUDI_APP_VERSION as APP_VERSION, MYAUDI_USER_AGENT as APP_AGENT
+from .registry import MANUAL_ENTRY_PATH, MANUAL_FAMILY
 
 LEGACY_BASE = "https://msg.volkswagen.de"
 LEGACY_REGION_HOSTS = frozenset(
@@ -460,6 +463,30 @@ class MBBLegacyExecutor:
         if security_token and not (rlu and resource.endswith(("/lock", "/unlock"))):
             raise ValueError("MBB security token outside approved lock command")
         return RequestPlan(self.family, method, host + path, headers, body)
+
+
+def owners_manual_entry_plan(vin: str) -> RequestPlan:
+    """One public VIN handoff; no native auth or browser impersonation."""
+    vin = vin.upper()
+    if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vin):
+        raise ValueError("Invalid VIN for official manual")
+    query = urlencode(
+        {
+            "cid": base64.b64encode(vin.encode("ascii")).decode("ascii"),
+            "language": "en_GB",
+            "origin": "GPSR",
+        }
+    )
+    return RequestPlan(
+        family=MANUAL_FAMILY,
+        method="GET",
+        url=f"https://ownersmanual.audi.com{MANUAL_ENTRY_PATH}?{query}",
+        headers={
+            "Accept": "text/html,application/json",
+            "Accept-Language": "en-GB",
+            "User-Agent": "AudiConnect-HomeAssistant",
+        },
+    )
 
 
 def build_family_executors() -> dict[str, FamilyExecutor]:

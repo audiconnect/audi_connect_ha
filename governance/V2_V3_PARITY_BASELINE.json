@@ -92,7 +92,7 @@
       "mapped_conditional": 87,
       "candidate_after_manual_proof": 22
     },
-    "v3_api_operations": 65,
+    "v3_api_operations": 66,
     "binary_metadata_contracts": 23
   },
   "entities": [
@@ -3976,6 +3976,14 @@
     "vehicleLights"
   ],
   "v3_operations": [
+    {
+      "id": "ownersmanual.session.entry",
+      "method": "GET",
+      "family": "ownersmanual",
+      "path": "/web/rdw/start",
+      "request_mode": null,
+      "delivery": "manual"
+    },
     {
       "id": "cariad.climate.status.batch",
       "method": "GET",
