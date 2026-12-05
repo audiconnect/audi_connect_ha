@@ -32,16 +32,15 @@ def test_the_target_temperature_is_reported_by_the_car(states):
     assert states["climatisationTargetTemperatureF"] == 59
 
 
-def test_the_car_stores_a_half_degree_the_write_cannot_send(states):
-    """The readback is finer than the api_level 1 write, which truncates with
-    int(temp_c). Worth pinning so the two are not confused again."""
-    import inspect
+def test_the_car_stores_a_half_degree_the_write_can_send(states):
+    from custom_components.audiconnect.audi_services import (
+        build_climatisation_start_body,
+    )
 
-    from custom_components.audiconnect import audi_services
-
-    assert states["climatisationTargetTemperatureC"] % 1 != 0
-    assert "int(temp_c)" in inspect.getsource(
-        audi_services.build_climatisation_start_body
+    target = states["climatisationTargetTemperatureC"]
+    assert target % 1 != 0
+    assert (
+        build_climatisation_start_body({}, temp_c=target)["targetTemperature"] == target
     )
 
 
