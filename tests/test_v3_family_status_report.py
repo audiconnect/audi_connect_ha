@@ -57,3 +57,24 @@ def test_manual_family_is_visible_but_not_a_vehicle_data_source():
     )
     assert operation["applicability"] == "applicable"
     assert not operation["active"]
+
+
+def test_discovery_eligibility_matches_reviewed_read_plan():
+    model = CapabilityRegistry.from_json_file(catalog_path())
+    car = V3Vehicle("WAUZZZ4M0MD123456", "Audi", "Q8", "", "DE")
+    profile = DevelopmentProfile(model, car.context)
+    report = build_status_report(car, profile)
+    operations = {item["operation"]: item for item in report["operations"]}
+    for ident in (
+        "cariad.status.batteryHealthState",
+        "cariad.status.chargingTimers",
+        "cariad.status.climatisationTimers",
+        "graphql.inventory.images",
+        "ownersmanual.session.entry",
+    ):
+        assert operations[ident]["discovery_testable"]
+    assert operations["ownersmanual.session.entry"]["capabilities"] == [
+        "vehicle_identity"
+    ]
+    assert not operations["graphql.inventory.webOrdered"]["discovery_testable"]
+    assert not operations["cariad.charging.stop"]["discovery_testable"]

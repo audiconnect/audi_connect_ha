@@ -311,3 +311,73 @@ async def test_manual_transport_is_one_isolated_request(monkeypatch, status, exp
     assert result.status == status
     assert result.data == {"entry_result": expected, "content_kind": "text/html"}
     assert result.request == {"method": "GET", "path": "/web/rdw/start"}
+
+
+@pytest.mark.asyncio
+async def test_capability_discovery_and_individual_battery_read():
+    model = CapabilityRegistry.from_json_file(catalog_path())
+    car = V3Vehicle("WAUZZZ4M0MD123456", "Audi", "Q8", "", "DE")
+    calls = []
+
+    class Transport:
+        async def request(self, family, method, path, **kwargs):
+            calls.append((family, method, path))
+            return V3Response(
+                207,
+                {
+                    "batteryHealthState": {
+                        "stateOfHealth": {
+                            "value": {
+                                "ubeIndicator_pct": 96,
+                                "usableBatteryCapacity": 21,
+                            }
+                        }
+                    }
+                },
+                datetime.now(UTC),
+            )
+
+    class Storage:
+        async def async_save(self, profiles):
+            pass
+
+    engine = V3Engine(
+        None,
+        SimpleNamespace(entry_id="id", options={}, data={}),
+        model,
+        auth=SimpleNamespace(uses_auth0=True, country="DE"),
+        transport=Transport(),
+        storage=Storage(),
+    )
+    engine.vehicles[car.vin.lower()] = car
+    profile = DevelopmentProfile(model, car.context)
+    engine.profiles[car.vin.lower()] = profile
+    operation = "cariad.status.batteryHealthState"
+    for _ in range(2):
+        result = await engine.test_family_reads(car.vin, "all", operation=operation)
+        assert result["request_count"] == 1
+        assert result["results"][0]["operation"] == operation
+    assert len(calls) == 2
+    assert all(
+        family == "cariad"
+        and method == "GET"
+        and path.endswith("jobs=batteryHealthState")
+        for family, method, path in calls
+    )
+    assert not car.readings
+    assert profile.api_observations[operation]["http_status"] == 207
+    for invalid in (
+        "cariad.charging.stop",
+        "graphql.inventory.webOrdered",
+        "https://example.com",
+    ):
+        with pytest.raises(ValueError):
+            await engine.test_family_reads(car.vin, "all", operation=invalid)
+    assert len(calls) == 2
+    result = await engine.test_family_reads(
+        car.vin, "all", capability="charging", rescan_after=""
+    )
+    assert 0 < result["request_count"] <= 12
+    assert all(method == "GET" for _, method, _ in calls)
+    assert all("climatisation" not in path for _, _, path in calls)
+    assert not car.readings

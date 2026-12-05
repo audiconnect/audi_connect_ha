@@ -2015,9 +2015,9 @@ def test_unknown_dated_data_act_charge_mode_cannot_displace_native_preference():
 
 @pytest.mark.parametrize(
     ("optional_value", "minutes_older", "expected"),
-    [(-15300, 0, True), (15300, 0, False), (-15300, 15, None)],
+    [(-15300, 0, False), (15300, 0, True), (-15300, 15, None), (0, 0, True)],
 )
-def test_maintenance_source_disagreement_is_evidence_not_conversion(
+def test_reviewed_maintenance_sign_reconciles_without_hiding_conflicts(
     optional_value, minutes_older, expected
 ):
     from custom_components.audiconnect.v3.capability_status import diagnostic_telemetry
@@ -2059,7 +2059,7 @@ def test_maintenance_source_disagreement_is_evidence_not_conversion(
     assert row["same_capture_disagreement"] is expected
     assert row["selected_family"] == "cariad"
     assert row["selected"]["value"] == 15300
-    assert car.family_readings[ident]["eu_data_act"]["value"] == optional_value
+    assert car.family_readings[ident]["eu_data_act"]["value"] == -optional_value
     assert car.readings[ident] == before
 
 
@@ -2206,3 +2206,46 @@ def test_reviewed_additional_data_act_fields_preserve_capture_and_read_only_auth
     assert not profile.attribute_evidence and not profile.attribute_routes
     assert remove_family_observations(car, profile, "eu_data_act", now)
     assert not car.readings
+
+
+@pytest.mark.parametrize("raw", [-100, 0, 100])
+def test_all_four_service_intervals_convert_signed_remaining_amount(raw):
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        data_act_observations,
+        status_snapshot,
+    )
+
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+    now = datetime.now(UTC)
+    mappings = registry.families["eu_data_act"]["observations"]
+    fields = {
+        key: mapping
+        for key, mapping in mappings.items()
+        if mapping["field"]
+        in (
+            "maintenance_interval_distance_until_inspection",
+            "maintenance_interval_distance_until_oil_change",
+            "maintenance_interval__time_until_inspection",
+            "maintenance_interval__time_until_oil_change",
+        )
+    }
+    assert len(fields) == 4
+    payload = {
+        "vin": VIN,
+        "Data": [
+            {
+                "key": key,
+                "dataFieldName": mapping["field"],
+                "value": raw,
+                "timestampUtc": now.isoformat(),
+            }
+            for key, mapping in fields.items()
+        ],
+    }
+    observations = data_act_observations(payload, now, registry)
+    assert set(observations) == {mapping["attribute"] for mapping in fields.values()}
+    assert all(sample["value"] == -raw for sample in observations.values())
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "BE")
+    profile = DevelopmentProfile(registry, car.context)
+    observe_data_act(car, profile, payload, now, now.isoformat())
+    assert not status_snapshot(car.readings)

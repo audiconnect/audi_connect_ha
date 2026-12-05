@@ -688,9 +688,13 @@ async def ws_engineering_response(hass, connection, msg):
         vol.Required("type"): "audiconnect/v3/test_family_reads",
         vol.Required("entry_id"): str,
         vol.Required("vin"): str,
-        vol.Required("family"): vol.In(("cariad", "mbb", "graphql", "ownersmanual")),
+        vol.Required("family"): vol.In(
+            ("all", "cariad", "mbb", "graphql", "ownersmanual")
+        ),
         vol.Optional("full", default=False): bool,
         vol.Optional("rescan_after"): str,
+        vol.Optional("capability"): str,
+        vol.Optional("operation"): str,
     }
 )
 @websocket_api.async_response
@@ -700,7 +704,11 @@ async def ws_test_family_reads(hass, connection, msg):
             msg["vin"],
             msg["family"],
             full=msg.get("full", False),
-            **({"rescan_after": msg["rescan_after"]} if "rescan_after" in msg else {}),
+            **{
+                key: msg[key]
+                for key in ("rescan_after", "capability", "operation")
+                if key in msg
+            },
         )
         connection.send_result(msg["id"], result)
     except (ValueError, KeyError, RuntimeError, OSError, TimeoutError) as exc:

@@ -981,6 +981,45 @@ class AudiConnectV3Panel extends HTMLElement {
         this.lastResult = result;
         this.step = 3;
       } else if (
+        [
+          "discovery-read",
+          "discovery-capability",
+          "discovery-unresolved",
+          "discovery-continue",
+        ].includes(action)
+      ) {
+        const previous = this.lastResult;
+        const scope =
+          action === "discovery-continue"
+            ? previous?.discovery_scope
+            : action === "discovery-read"
+              ? { operation: button.dataset.operation }
+              : action === "discovery-capability"
+                ? { capability: this.category, rescan_after: "" }
+                : {};
+        if (
+          !scope ||
+          (action === "discovery-continue" &&
+            scope.capability &&
+            scope.capability !== this.category)
+        )
+          throw new Error("No discovery scan to continue for this capability");
+        this.lastResult = await this.api("test_family_reads", {
+          ...this.selection,
+          family: "all",
+          full: true,
+          ...scope,
+        });
+        this.lastResult.discovery_scope =
+          action === "discovery-continue"
+            ? { ...scope, rescan_after: this.lastResult.next_rescan_after }
+            : {
+                ...scope,
+                ...(scope.rescan_after !== undefined
+                  ? { rescan_after: this.lastResult.next_rescan_after }
+                  : {}),
+              };
+      } else if (
         ["family-test", "family-full-test", "family-rescan"].includes(action)
       ) {
         const car = this.entries
@@ -1139,6 +1178,11 @@ class AudiConnectV3Panel extends HTMLElement {
           "control-test",
           "family-test",
           "family-full-test",
+          "family-rescan",
+          "discovery-read",
+          "discovery-capability",
+          "discovery-unresolved",
+          "discovery-continue",
           "identity-submit",
           "identity-activate",
         ].includes(action)
@@ -1834,6 +1878,46 @@ class AudiConnectV3Panel extends HTMLElement {
     </div>`;
   }
 
+  discoveryOperations(operations, capability) {
+    const routes = operations.filter((o) =>
+      (o.capabilities || []).includes(capability),
+    );
+    const readable = routes.filter(
+      (o) => o.discovery_testable || o.read_only || o.method === "GET",
+    );
+    const allowed = readable.filter((o) => o.discovery_testable);
+    const result = this.lastResult;
+    const scope = result?.discovery_scope;
+    const matchingScope =
+      scope && (!scope.capability || scope.capability === capability);
+    const canContinue =
+      matchingScope &&
+      !scope.operation &&
+      result.stopped === "batch_limit" &&
+      result.remaining_routes?.length;
+    return `<section class="card compact">
+      <div class="section-head"><h2>Read-only discovery</h2><span class="muted">${allowed.length} executable routes</span></div>
+      <div class="actions">
+        <button data-action="discovery-capability" ${this.loading || !allowed.some((o) => o.family !== "ownersmanual") ? "disabled" : ""}>Test all applicable reads</button>
+        <button data-action="discovery-unresolved" ${this.loading ? "disabled" : ""}>Discover all unresolved reads</button>
+        ${canContinue ? `<button data-action="discovery-continue" ${this.loading ? "disabled" : ""}>Continue · ${result.remaining_routes.length} remaining</button>` : ""}
+      </div>
+      ${matchingScope ? `<p class="helper">${escapeHTML(result.request_count ?? 0)} requests · ${escapeHTML(result.stopped || "Completed")}</p>` : ""}
+      ${
+        readable
+          .map(
+            (o) => `<div class="attribute-row">
+        <div><b>${escapeHTML(o.operation)}</b><div class="subline">${escapeHTML(o.family || "unknown")} · ${escapeHTML(o.reference_only ? "Historical reference" : o.tested ? "HTTP " + (o.http_status ?? "—") : o.job_evidence === "observed" ? "Observed via batch" : "Not tested")} · ${escapeHTML(o.schema || "unknown")}</div></div>
+        <div class="actions">${o.discovery_testable ? `<button data-action="discovery-read" data-operation="${escapeHTML(o.operation)}" ${this.loading ? "disabled" : ""}>Test read-only</button>` : ""}
+          <button data-action="identity-evidence" data-operation="${escapeHTML(o.operation)}">Evidence</button></div>
+      </div>`,
+          )
+          .join("") || "<p>No reviewed read operations for this capability.</p>"
+      }
+      <details><summary>Scan rules</summary><p>Only applicable reviewed reads are executed. Owner's Manual is individual only; EU Data Act follows authorized delivery. Historical, custom and parameterized routes remain in the existing editors. No activation or vehicle commands.</p></details>
+    </section>`;
+  }
+
   render() {
     const item = this.entries.find((entry) => entry.entry_id === this.selected);
     const car = item?.vehicles?.find((v) => v.vin === this.vin);
@@ -2143,10 +2227,9 @@ class AudiConnectV3Panel extends HTMLElement {
         </div>
         <nav class="steps" aria-label="Engineering workspace">
           <button data-action="step-1" aria-current="${this.step === 1 ? "page" : "false"}" class="${this.step === 1 ? "current" : ""}">Overview</button>
-          <button data-action="step-2" aria-current="${this.step === 2 ? "page" : "false"}" class="${this.step === 2 ? "current" : ""}">Capabilities</button>
-          <button data-action="step-3" aria-current="${this.step === 3 ? "page" : "false"}" class="${this.step === 3 ? "current" : ""}">Configure & test</button>
+          <button data-action="step-2" title="Capabilities · Configure & test" aria-current="${[2, 3].includes(this.step) ? "page" : "false"}" class="${[2, 3].includes(this.step) ? "current" : ""}">Discovery</button>
           <button data-action="step-4" aria-current="${this.step === 4 ? "page" : "false"}" class="${this.step === 4 ? "current" : ""}">API Log</button>
-          <button data-action="step-5" aria-current="${this.step === 5 ? "page" : "false"}" class="${this.step === 5 ? "current" : ""}">End-user validation</button>
+          <button data-action="step-5" aria-current="${this.step === 5 ? "page" : "false"}" class="${this.step === 5 ? "current" : ""}" title="End-user validation">Qualification</button>
         </nav>
         <details class="context card" ${this.step !== 1 || this.searchText || this.capabilityFilter || this.entityFilter ? "open" : ""}>
           <summary>Search and filter engineering evidence</summary><div class="filter-grid">
@@ -2203,7 +2286,9 @@ class AudiConnectV3Panel extends HTMLElement {
             ? `<div class="card">No V3 vehicle loaded. Enable V3 and confirm Audi authentication before testing.</div>`
             : `
           ${this.step === 5 ? this.endUserValidation() : ""}
-          <section style="display:${this.step === 1 ? "block" : "none"}" data-view="overview">
+          ${
+            this.step === 1
+              ? `<section data-view="overview">
             ${(this.capabilityStatus.end_user_candidates || []).length ? `<div class="card"><b>Verify your vehicle controls</b><p>Automatic discovery does not prove physical execution. Test all eligible functions or choose one; no test runs without your consent.</p><button data-action="step-5">Open vehicle discovery</button></div>` : ""}
             <div class="metrics">
               <div class="card"><div class="eyebrow">Cloud connection</div><div class="stat">${item.poll_success ? "Connected" : "Unknown"}</div><div class="summary">${escapeHTML(item.poll_success ? this.localTime(item.poll_success) : "No successful poll")}</div></div>
@@ -2252,8 +2337,12 @@ class AudiConnectV3Panel extends HTMLElement {
             </section>
             <section class="card compact" style="margin:18px 0"><div class="section-head"><h2>Trip archive</h2><button data-action="download-trip-archive" ${this.loading ? "disabled" : ""}>Download trip archive (JSON)</button></div><p>All locally observed completed trips, including private trip times and consumption. No new Audi request. Keep the file private.</p></section>
             <section class="card compact"><div class="section-head"><h2>Home Assistant</h2><button data-action="step-4">Details</button></div><div>${escapeHTML(projection.registered ?? "—")} registered · ${escapeHTML(projection.projected ?? "—")} projected <span class="muted">· account scope</span></div></section>
-          </section>
-          <section class="card" data-view="evidence" style="margin-bottom:18px;display:${this.step === 4 ? "block" : "none"}">
+          </section>`
+              : ""
+          }
+          ${
+            this.step === 4
+              ? `<section class="card" data-view="evidence" style="margin-bottom:18px">
             <div class="section-head"><h2>API Log</h2><span class="muted">${escapeHTML(family.toUpperCase())}</span></div>
             ${this.step === 4 ? this.sourceDiscovery(families, family) : ""}
             <details><summary>All findings · ${findings.length}</summary>${findings.map((f, i) => `<div class="finding"><div><b>${escapeHTML(friendly(f.reason))}</b><div class="subline">${escapeHTML(f.operation || f.attribute || "Vehicle")}</div></div><button data-action="inspect-finding" data-index="${i}">Review</button></div>`).join("")}</details>
@@ -2287,7 +2376,8 @@ class AudiConnectV3Panel extends HTMLElement {
                   ${(o.mappings || []).map((m) => `<div class="subline"><button data-action="${m.capability === "vehicle_identity" ? "open-identity" : "open-capability"}" data-capability="${escapeHTML(m.capability)}">${escapeHTML(m.capability)}</button> · ${this.entityLinks(m.entity_ids) || escapeHTML(m.entity_key || "No published entity")}<br><code>${escapeHTML(m.field || "")}</code></div>`).join("")}
                   ${(o.graphql_errors || []).map((err) => `<div class="warn">${escapeHTML(err.code)} · ${escapeHTML(err.field)} ${escapeHTML(err.reason || "")}</div>`).join("")}
                   ${o.auth_context ? `<div class="subline">${escapeHTML(o.auth_context.provider)} · ${escapeHTML(o.auth_context.role)} · ${escapeHTML(o.auth_context.audience)} · ${escapeHTML(o.auth_context.age_minutes ?? "?")} min · Issuer: ${escapeHTML(friendly(o.auth_context.issuer || "unknown"))} · Client: ${o.auth_context.configured_client_match === true ? "matches configuration" : o.auth_context.configured_client_match === false ? "different" : "unknown"} · Expiry: ${escapeHTML(friendly(o.auth_context.expiry || "unknown"))} · Claims unverified</div>` : ""}
-                  ${o.read_only && !o.reference_only && (o.capabilities || []).includes("vehicle_identity") ? `<button data-action="identity-test" data-operation="${escapeHTML(o.operation)}">Test read-only</button>` : ""}<div class="subline">${o.active ? "ACTIVE" : "Inactive"} · ${escapeHTML(o.applicability || "unknown")}</div>
+                  ${o.discovery_testable ? `<button data-action="discovery-read" data-operation="${escapeHTML(o.operation)}" ${this.loading ? "disabled" : ""}>Run reviewed read</button>` : ""}
+                  ${o.read_only && !o.reference_only && (o.capabilities || []).includes("vehicle_identity") ? `<button data-action="identity-test" data-operation="${escapeHTML(o.operation)}">Open identity editor</button>` : ""}<div class="subline">${o.active ? "ACTIVE" : "Inactive"} · ${escapeHTML(o.applicability || "unknown")}</div>
                   ${(o.fields || []).length ? `<details><summary>${o.fields.length} response fields · ${o.fields_truncated === true ? "truncated" : o.fields_truncated === false ? "within sample limits" : "coverage unknown"}</summary>${o.fields.map((f) => `<div class="subline"><code>${escapeHTML(f.path)}</code> · ${escapeHTML(f.type)} · ${escapeHTML(f.quality)} · ${escapeHTML(f.mapping)} ${escapeHTML((f.attributes || []).join(", "))}</div>`).join("")}</details>` : ""}</td>
                 <td>Physical: ${escapeHTML(o.physical || "not verified")}${o.discovery_review ? `<div class="subline">Verified on vehicle · HTTP ${escapeHTML(o.discovery_review.http_status ?? "—")} · ${escapeHTML(this.localTime(o.discovery_review.closed_at * 1000))}</div>` : ""}<div class="subline">${o.last_command_state ? "Last command: " : ""}${escapeHTML(o.last_command_state || "")} ${escapeHTML(o.backend_result || "")}</div>
                   <div class="subline">${escapeHTML((o.attention || []).join(" · "))}</div></td>
@@ -2323,12 +2413,17 @@ class AudiConnectV3Panel extends HTMLElement {
             </details>
             <p class="coverage-note">${escapeHTML(coverage.notes || "")}
               V2 reference candidates need separate V3 tests.</p>
-          </section>
-          <section class="card" data-view="capabilities" style="margin-bottom:18px;display:${this.step === 2 ? "block" : "none"}">
+          </section>`
+              : ""
+          }
+          ${
+            this.step === 2
+              ? `<section class="card" data-view="capabilities" style="margin-bottom:18px">
             <div class="section-head"><h2>${escapeHTML(this.category === "vehicle_identity" ? "Vehicle Identity" : domainName(this.category))}</h2><button data-action="step-1">‹ Overview</button></div>
-            <p>Select a function to inspect or test its route.</p>
+            <p>Select a capability and inspect its sources, data and controls.</p>
             <label>Capability domain</label>
             <select id="category" ${this.loading ? "disabled" : ""}>${capabilityNames.map((c) => `<option value="${escapeHTML(c)}" ${this.category === c ? "selected" : ""}>${escapeHTML(c === "vehicle_identity" ? "Vehicle Identity" : domainName(c))}</option>`).join("")}</select>
+            ${this.discoveryOperations(coverage.operations || [], this.category)}
             ${selectedCapabilityEntities.length ? `<div class="callout"><b>Home Assistant entities</b><div>${this.entityLinks(selectedCapabilityEntities.flatMap((l) => l.entity_ids))}</div></div>` : ""}
             ${
               this.category === "vehicle_identity"
@@ -2451,8 +2546,12 @@ class AudiConnectV3Panel extends HTMLElement {
               "<p>No additional historical control references in this domain.</p>"
             }</details>
             </div>
-          </section>
-          <section class="card" style="margin-bottom:18px;display:${this.step === 3 && this.attribute ? "block" : "none"}">
+          </section>`
+              : ""
+          }
+          ${
+            this.step === 3 && this.attribute
+              ? `<section class="card" style="margin-bottom:18px">
             <div class="section-head"><div><div class="eyebrow">${escapeHTML(selectedDomain)} · Read-only data</div><h2>${escapeHTML(selectedAttribute?.metadata?.name || friendly(selectedAttribute?.entity_key || this.attribute))}</h2></div><button data-action="step-2">‹ Capabilities</button></div>
             <p>Test the selected read-only route, then activate it for polling if eligible.</p><div class="subline">HA entities: ${this.entityLinks(selectedAttribute?.entity_ids) || "No registered entity"}</div>
             <label>API route</label>
@@ -2487,8 +2586,12 @@ class AudiConnectV3Panel extends HTMLElement {
               <div>${escapeHTML(lastSelectedResult?.at || "Never executed")} · HTTP ${escapeHTML(lastSelectedResult?.http_status ?? "-")} · ${escapeHTML(lastSelectedResult?.result || "not tested")}</div>
               ${this.step === 3 && this.attribute && !this.controlAction ? this.responseInspector(activeRoute) : ""}
             </div>
-          </section>
-          <section class="card" style="margin-bottom:18px;display:${this.step === 3 && this.controlAction ? "block" : "none"}">
+          </section>`
+              : ""
+          }
+          ${
+            this.step === 3 && this.controlAction
+              ? `<section class="card" style="margin-bottom:18px">
             <div class="section-head"><div><div class="eyebrow">${escapeHTML(selectedDomain)} · Vehicle control</div><h2>${escapeHTML(this.actionName(this.controlCapability, this.controlAction))}</h2></div><button data-action="step-2">‹ Capabilities</button></div>
             <p>Test one command, confirm what happened on the car, then activate the verified route.</p>${this.controlCapability === "charging" && this.controlAction === "set_charge_mode" ? `<p>Test manual and timer separately. Verify the selected setting actually changed on the car or in myAudi before recording success. An HTTP success or an already-selected mode is not proof of a change.</p>` : ""}
             <div class="warn">Before testing: be physically present, understand the action, and verify the result on the vehicle or myAudi. ${escapeHTML(this.controlRequirement)}</div>
@@ -2529,8 +2632,12 @@ class AudiConnectV3Panel extends HTMLElement {
               ${this.step === 3 && this.controlAction ? `<h3>Home Assistant entities</h3>${this.entityLinks(controlActions.find((r) => r.capability === this.controlCapability && r.action === this.controlAction)?.entity_ids) || "No registered entity"}${this.responseInspector(activeRoute)}` : ""}
               <p>HTTP acceptance does not confirm the vehicle acted. Detailed response stays in local session memory; control bodies are not exported.</p>
             </div>
-          </section>
-          <section class="card" style="margin-bottom:18px;display:${this.step === 4 ? "block" : "none"}">
+          </section>`
+              : ""
+          }
+          ${
+            this.step === 4
+              ? `<section class="card" style="margin-bottom:18px">
             <div class="eyebrow">Read-only discovery</div>
             <h2>Scan read-only functions · ${escapeHTML(family === "all" ? vehicleFamily.toUpperCase() : family.toUpperCase())}</h2>
             <p>${scanFamily === "ownersmanual" ? "One public VIN-specific entry check. No browser session, vehicle metadata, image retrieval or automatic activation is claimed. Open the official manual from the Vehicle tab when browser verification is required." : applicableFamily ? "Scan reviewed read-only operations. No vehicle commands or automatic activation." : "This source has no applicable manual scan. Inspect its discovery evidence above; automatic collection follows its normal cadence."}</p>
@@ -2544,7 +2651,9 @@ class AudiConnectV3Panel extends HTMLElement {
               }</div>
             ${this.lastResult?.mode === "full" ? `<p><b>${this.lastResult.request_count} requests · ${this.lastResult.eligible_routes} eligible routes · ${this.lastResult.remaining_routes.length} remaining</b> ${escapeHTML(this.lastResult.stopped || "Completed")}</p><details open><summary>Remaining and excluded routes</summary><pre>${escapeHTML(JSON.stringify({ remaining: this.lastResult.remaining_routes, excluded: this.lastResult.excluded_routes }, null, 2))}</pre></details>` : ""}
             <div class="helper">${escapeHTML(this.lastResult?.family ? JSON.stringify(this.lastResult) : "No manual family test in this session")}</div>
-          </section>
+          </section>`
+              : ""
+          }
           ${
             this.step === 3 && !this.attribute && !this.controlAction
               ? `<section class="card" style="margin-bottom:18px">
@@ -2564,7 +2673,9 @@ class AudiConnectV3Panel extends HTMLElement {
           </section>`
               : ""
           }
-          <section class="card" style="margin-bottom:18px;display:${this.step === 4 ? "block" : "none"}">
+          ${
+            this.step === 4
+              ? `<section class="card" style="margin-bottom:18px">
             <div class="eyebrow">Engineering / API evidence</div>
             <h2>Last result and response by API route</h2>
             <p>Inspect the latest masked JSON from existing requests, including command responses. Detailed responses are session-only; restricted diagnostics previews survive a restart.</p>
@@ -2597,7 +2708,9 @@ class AudiConnectV3Panel extends HTMLElement {
                     .join("") || "<p>No saved API results yet.</p>"
                 : ""
             }
-          </section>
+          </section>`
+              : ""
+          }
           <p class="foot">Experimental mode. HTTP 200/202 confirms gateway acceptance, not vehicle action.
           Detailed engineering responses are local, temporary and masked. Only restricted previews are persisted. V2 remains available for rollback.</p>`
         }

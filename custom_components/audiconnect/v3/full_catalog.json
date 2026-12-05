@@ -534,7 +534,9 @@
           "field": "maintenance_interval_distance_until_oil_change",
           "attribute": "MAINTENANCE_INTERVAL_DISTANCE_TO_OIL_CHANGE",
           "min": -100000,
-          "max": 100000
+          "max": 100000,
+          "scale": -1,
+          "offset": 0
         },
         "a59fa6dd-c0e8-35af-afc0-1f411c33c78c": {
           "field": "tyre_pressure_differential_rear_left",
@@ -549,7 +551,9 @@
           "field": "maintenance_interval__time_until_oil_change",
           "attribute": "MAINTENANCE_INTERVAL_TIME_TO_OIL_CHANGE",
           "min": -3650,
-          "max": 3650
+          "max": 3650,
+          "scale": -1,
+          "offset": 0
         },
         "d7d35c0a-706c-3f28-a61a-c3b002116a25": {
           "field": "tyre_pressure_differential_rear_right",
@@ -629,7 +633,9 @@
           "field": "maintenance_interval__time_until_inspection",
           "attribute": "MAINTENANCE_INTERVAL_TIME_TO_INSPECTION",
           "min": -3650,
-          "max": 3650
+          "max": 3650,
+          "scale": -1,
+          "offset": 0
         },
         "92346806-a547-3014-b291-476c90558e53": {
           "field": "safe_state_tailgate",
@@ -775,7 +781,9 @@
           "field": "maintenance_interval_distance_until_inspection",
           "attribute": "MAINTENANCE_INTERVAL_DISTANCE_TO_INSPECTION",
           "min": -100000,
-          "max": 100000
+          "max": 100000,
+          "scale": -1,
+          "offset": 0
         },
         "69729e19-7b1a-3189-8e11-b4b31ab7601a": {
           "field": "tyre_pressure_differential_front_left",
