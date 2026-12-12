@@ -32,12 +32,6 @@ from homeassistant.helpers.selector import (
 
 from .audi_connect_account import AudiConnectAccount
 from .audi_services import AudiAuthError, AudiTokenRefreshError
-from .auth0_headless import (
-    Auth0HeadlessLogin,
-    Auth0HeadlessUnavailable,
-    Auth0InvalidCredentials,
-    Auth0NetworkError,
-)
 from .const import (
     API_LEVELS,
     AUTH0_REDIRECT_URI,
@@ -61,6 +55,12 @@ from .const import (
     entry_uses_auth0,
     offers_headless_auth0,
     uses_auth0,
+)
+from .auth0_headless import (
+    Auth0HeadlessLogin,
+    Auth0HeadlessUnavailable,
+    Auth0InvalidCredentials,
+    Auth0NetworkError,
 )
 
 _LOGGER = logging.getLogger(__name__)
