@@ -9,16 +9,14 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import voluptuous as vol
+from aiohttp import ClientSession
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.helpers.aiohttp_client import (
-    async_create_clientsession,
-    async_get_clientsession,
-)
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -312,7 +310,11 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
             assert self._auth0_verifier is not None
             assert self._auth0_authorization_url is not None
 
-            session = async_create_clientsession(self.hass)
+            # A session of its own, not Home Assistant's: the sign-in needs its
+            # own cookie jar, and the last hop redirects to localhost, which
+            # Home Assistant's client sessions refuse (SSRF redirect check).
+            # close() on a Home Assistant session only logs a warning.
+            session = ClientSession()
             try:
                 code = await Auth0HeadlessLogin(session).login(
                     self._auth0_authorization_url,

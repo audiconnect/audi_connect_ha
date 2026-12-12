@@ -143,6 +143,26 @@ async def test_wrong_credentials_raise_invalid_credentials() -> None:
         await _login(_seq_session(steps))
 
 
+@pytest.mark.parametrize("status", [400, 401])
+async def test_a_captcha_page_on_a_rejected_post_is_a_captcha_not_a_wrong_password(
+    status: int,
+) -> None:
+    """Auth0 can answer the login POST with an error status and a page that asks
+    for a captcha. The user must be sent to the browser, not told that the
+    password is wrong."""
+    steps = [
+        (302, f"{BASE}/u/login?state=ST", ""),
+        (200, "", _acul({"screen": {"name": "login"}})),
+        (
+            status,
+            "",
+            _acul({"screen": {"name": "login", "captcha": {"image": "/c.png"}}}),
+        ),
+    ]
+    with pytest.raises(h.Auth0CaptchaRequired):
+        await _login(_seq_session(steps))
+
+
 async def test_identifier_first_screen_hands_over_to_the_browser() -> None:
     steps = [
         (302, f"{BASE}/u/login/identifier?state=ST", ""),
@@ -300,7 +320,7 @@ class _FakeSession:
 @pytest.fixture
 def session(monkeypatch: pytest.MonkeyPatch) -> _FakeSession:
     fake = _FakeSession()
-    monkeypatch.setattr(cf, "async_create_clientsession", lambda hass: fake)
+    monkeypatch.setattr(cf, "ClientSession", lambda: fake)
     return fake
 
 

@@ -451,6 +451,13 @@ class Auth0HeadlessLogin:
             "POST", login_url, data=form, headers=self._FORM_HEADERS
         )
         if status in (400, 401):
+            # A rejected POST can carry a captcha page: that is a wall for the
+            # browser sign-in, not a wrong password.
+            if _acul_captcha_present(body):
+                raise Auth0CaptchaRequired(
+                    f"captcha after the login POST (HTTP {status}); "
+                    f"{_page_marker(body)}"
+                )
             raise Auth0InvalidCredentials("Auth0 rejected the e-mail or the password")
         if status == 200:
             if _acul_captcha_present(body):
