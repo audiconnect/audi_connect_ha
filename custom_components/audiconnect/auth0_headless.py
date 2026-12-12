@@ -18,7 +18,8 @@ shipped in *VW Group Connect* (``vwgroup-connect-ha``) by Prash Balan
 * original: ``custom_components/vag_connect/cariad/auth/_auth0.py``
   (``Auth0HeadlessLogin`` and the ACUL helpers), added in
   https://github.com/its-me-prash/vwgroup-connect-ha/pull/2377
-  (tracking issue #1712 and #2373 there)
+* tracking issue of the sign-in work there:
+  https://github.com/its-me-prash/vwgroup-connect-ha/issues/1712
 * the original was verified end to end once on a real EU myAudi account on
   2026-12-10: no browser, no captcha, attestation-free code exchange.
 
@@ -193,9 +194,8 @@ def _page_marker(html: str) -> str:
 class Auth0HeadlessLogin:
     """Drive the Auth0 Universal Login page to an authorization code.
 
-    Ported from ``Auth0HeadlessLogin`` in VW Group Connect
-    (https://github.com/its-me-prash/vwgroup-connect-ha, PR #2377, by
-    @its-me-prash).
+    Ported from ``Auth0HeadlessLogin`` in VW Group Connect by @its-me-prash:
+    https://github.com/its-me-prash/vwgroup-connect-ha/pull/2377
 
     Use it with a **session of its own** (its own cookie jar): the sign-in relies
     on the cookies the login pages set, and they must not mix with the cookies

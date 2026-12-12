@@ -30,7 +30,7 @@ Credit for initial API discovery go to the guys at the ioBroker VW-Connect forum
 
 Full credit for this integration goes to @arjenvrh for their outstanding work in putting it all together. We wouldn’t have this without their contributions.
 
-The headless e-mail and password sign-in (`auth0_headless.py`) was developed, measured and first shipped in [VW Group Connect](https://github.com/its-me-prash/vwgroup-connect-ha) by [@its-me-prash](https://github.com/its-me-prash), and is contributed here by its author.
+The headless e-mail and password sign-in (`auth0_headless.py`) was developed, measured and first shipped in [VW Group Connect](https://github.com/its-me-prash/vwgroup-connect-ha) by [@its-me-prash](https://github.com/its-me-prash) ([pull request 2377](https://github.com/its-me-prash/vwgroup-connect-ha/pull/2377), tracking issue [1712](https://github.com/its-me-prash/vwgroup-connect-ha/issues/1712)), and is contributed here by its author.
 
 ## Installation
 
