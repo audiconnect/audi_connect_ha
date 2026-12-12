@@ -15,7 +15,10 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import (
+    async_create_clientsession,
+    async_get_clientsession,
+)
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -29,6 +32,12 @@ from homeassistant.helpers.selector import (
 
 from .audi_connect_account import AudiConnectAccount
 from .audi_services import AudiAuthError, AudiTokenRefreshError
+from .auth0_headless import (
+    Auth0HeadlessLogin,
+    Auth0HeadlessUnavailable,
+    Auth0InvalidCredentials,
+    Auth0NetworkError,
+)
 from .const import (
     API_LEVELS,
     AUTH0_REDIRECT_URI,
@@ -50,6 +59,7 @@ from .const import (
     REGIONS,
     UPDATE_SLEEP,
     entry_uses_auth0,
+    offers_headless_auth0,
     uses_auth0,
 )
 
@@ -135,7 +145,7 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
             }
             if uses_auth0(self._flow_data[CONF_REGION]):
-                return await self.async_step_auth0()
+                return await self._async_start_auth0_signin()
             return await self.async_step_credentials()
 
         return self.async_show_form(
@@ -237,6 +247,137 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
+    async def _async_prepare_auth0_attempt(self) -> bool:
+        """Arm a fresh Auth0 attempt: new PKCE pair, state and authorization URL.
+
+        Shared by the browser step and the headless e-mail step so both drive the
+        very same authorization request and code exchange. Returns False when the
+        authorization URL could not be built.
+        """
+        if self._connection is None:
+            self._connection = self._build_connection()
+        verifier, challenge, state = _generate_auth0_pkce()
+        try:
+            authorization_url = await self._connection.get_auth0_authorization_url(
+                challenge, state
+            )
+        except Exception:
+            _LOGGER.exception("Audi Auth0 authorization failed")
+            return False
+        self._auth0_verifier = verifier
+        self._auth0_state = state
+        self._auth0_authorization_url = authorization_url
+        return True
+
+    async def _async_start_auth0_signin(self) -> ConfigFlowResult:
+        """Open the Auth0 sign-in: a choice where headless is offered, else browser."""
+        if offers_headless_auth0(self._flow_data.get(CONF_REGION)):
+            return await self.async_step_auth0_method()
+        return await self.async_step_auth0()
+
+    async def async_step_auth0_method(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose between signing in with e-mail and password, or in a browser."""
+        return self.async_show_menu(
+            step_id="auth0_method",
+            menu_options=["auth0_headless", "auth0"],
+        )
+
+    async def async_step_auth0_headless(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Sign in to myAudi with e-mail and password, without a browser.
+
+        The sign-in page is driven by ``auth0_headless.py`` and the authorization
+        code it returns goes through the same PKCE exchange as the browser step,
+        so the entry holds a refresh token and no password. A captcha or any other
+        wall the headless sign-in cannot clear hands over to the browser step.
+
+        The headless sign-in is ported from VW Group Connect, where it was
+        designed and verified by Prash Balan (@its-me-prash):
+        https://github.com/its-me-prash/vwgroup-connect-ha/pull/2377
+        """
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            email = str(user_input.get(CONF_USERNAME, "")).strip()
+            password = str(user_input.get(CONF_PASSWORD, ""))
+            # Every attempt, including a retry after a wrong password, gets its
+            # own PKCE pair and state: the previous one is spent.
+            if not await self._async_prepare_auth0_attempt():
+                return self.async_abort(reason="auth0_auth_failed")
+            assert self._connection is not None
+            assert self._auth0_state is not None
+            assert self._auth0_verifier is not None
+            assert self._auth0_authorization_url is not None
+
+            session = async_create_clientsession(self.hass)
+            try:
+                code = await Auth0HeadlessLogin(session).login(
+                    self._auth0_authorization_url,
+                    redirect_uri=AUTH0_REDIRECT_URI,
+                    state=self._auth0_state,
+                    email=email,
+                    password=password,
+                )
+            except Auth0HeadlessUnavailable as err:
+                _LOGGER.info(
+                    "Audi headless sign-in is not possible here (%s); "
+                    "falling back to the browser sign-in",
+                    type(err).__name__,
+                )
+                self._auth0_authorization_url = None
+                return await self.async_step_auth0()
+            except Auth0InvalidCredentials:
+                errors["base"] = "invalid_credentials"
+            except Auth0NetworkError:
+                errors["base"] = "cannot_connect"
+            except Exception:
+                _LOGGER.exception("Audi headless sign-in failed")
+                errors["base"] = "unexpected"
+            else:
+                try:
+                    await self._connection.login_with_auth0_code(
+                        code, self._auth0_verifier
+                    )
+                except (AudiAuthError, AudiTokenRefreshError):
+                    errors["base"] = "auth0_auth_failed"
+                except Exception:
+                    _LOGGER.exception("Audi Auth0 token exchange failed")
+                    errors["base"] = "unexpected"
+                else:
+                    return await self._finish_token_login()
+            finally:
+                await session.close()
+
+        step_id = (
+            "reauth_auth0_headless"
+            if self._reauth_entry is not None
+            else "auth0_headless"
+        )
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_USERNAME,
+                        default=(user_input or {}).get(CONF_USERNAME, ""),
+                    ): str,
+                    vol.Required(CONF_PASSWORD): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reauth_auth0_headless(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Reauth form id for the headless e-mail sign-in."""
+        return await self.async_step_auth0_headless(user_input)
+
     async def async_step_auth0(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -245,18 +386,10 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._connection is None:
             self._connection = self._build_connection()
 
-        if self._auth0_authorization_url is None:
-            verifier, challenge, state = _generate_auth0_pkce()
-            try:
-                authorization_url = await self._connection.get_auth0_authorization_url(
-                    challenge, state
-                )
-            except Exception:
-                _LOGGER.exception("Audi Auth0 authorization failed")
-                return self.async_abort(reason="auth0_auth_failed")
-            self._auth0_verifier = verifier
-            self._auth0_state = state
-            self._auth0_authorization_url = authorization_url
+        if self._auth0_authorization_url is None and not (
+            await self._async_prepare_auth0_attempt()
+        ):
+            return self.async_abort(reason="auth0_auth_failed")
 
         if user_input is not None:
             assert self._auth0_state is not None
@@ -395,6 +528,8 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         assert self._reauth_entry is not None
         if entry_uses_auth0(self._reauth_entry.data):
+            if user_input is None:
+                return await self._async_start_auth0_signin()
             return await self.async_step_auth0(user_input)
         return await self.async_step_credentials(user_input)
 
