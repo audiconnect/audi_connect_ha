@@ -30,6 +30,8 @@ Credit for initial API discovery go to the guys at the ioBroker VW-Connect forum
 
 Full credit for this integration goes to @arjenvrh for their outstanding work in putting it all together. We wouldn’t have this without their contributions.
 
+The headless e-mail and password sign-in (`auth0_headless.py`) was developed, measured and first shipped in [VW Group Connect](https://github.com/its-me-prash/vwgroup-connect-ha) by [@its-me-prash](https://github.com/its-me-prash) ([pull request 2377](https://github.com/its-me-prash/vwgroup-connect-ha/pull/2377), tracking issue [1712](https://github.com/its-me-prash/vwgroup-connect-ha/issues/1712)), and is contributed here by its author.
+
 ## Installation
 
 There are two ways this integration can be installed into [Home Assistant](https://www.home-assistant.io).
@@ -52,6 +54,8 @@ Configuration is done through the Home Assistant UI.
 To add the integration, go to **Settings ➤ Devices & Services ➤ Integrations**, click **➕ Add Integration**, and search for "Audi Connect".
 
 For Auth0 regions, Home Assistant displays an Audi login link. Open it in a private browser window and sign in. Audi redirects to its registered `http://localhost:8080/myaudi-callback` URL; an unable-to-connect page is expected because no local server is required. Copy the complete URL from the browser address bar and paste it into the Home Assistant form. Home Assistant validates the OAuth state and exchanges the one-time code using PKCE.
+
+In the European region you can instead choose **E-mail and password (no browser needed)**. Home Assistant then signs in to myAudi directly, with no link to open and no address to paste. The password is used only for this sign-in and is never stored; the entry keeps the same refresh token a browser sign-in produces. If Audi shows a captcha or an extra security check, Home Assistant switches to the browser sign-in on its own. This sign-in method comes from the [VW Group Connect](https://github.com/its-me-prash/vwgroup-connect-ha) project by [@its-me-prash](https://github.com/its-me-prash), where it was developed and verified on a real European myAudi account.
 
 ### Configuration Variables
 

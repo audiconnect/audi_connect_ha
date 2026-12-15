@@ -11,6 +11,7 @@
     "error": {
       "authorization_pending": "Anmeldung noch nicht erkannt. Bestätigen Sie die Anfrage in Ihrem Browser und klicken Sie dann auf OK.",
       "device_auth_failed": "Die Geräteanmeldung ist fehlgeschlagen. Bitte beginnen Sie erneut.",
+      "cannot_connect": "Audi ist nicht erreichbar. Bitte versuchen Sie es erneut.",
       "invalid_credentials": "Ungültige Anmeldeinformationen",
       "invalid_auth0_callback": "Die myAudi-Rückruf-URL ist ungültig oder gehört zu einem anderen Anmeldeversuch.",
       "auth0_denied": "Die Audi-Anmeldung wurde abgebrochen oder abgelehnt.",
@@ -35,6 +36,30 @@
       "device": {
         "title": "Bei Audi anmelden",
         "description": "Öffnen Sie den folgenden Link und melden Sie sich mit Ihrem Audi-Konto an, um Home Assistant zu autorisieren:\n\n[{verification_uri}]({verification_uri})\n\nFalls Sie nach einem Code gefragt werden, geben Sie ein: **{user_code}**\n\nSobald Sie die Anfrage bestätigt haben, klicken Sie auf **OK**."
+      },
+      "auth0_method": {
+        "title": "Bei Audi anmelden",
+        "description": "Wählen Sie, wie Sie sich mit Ihrem Audi-Konto anmelden möchten.",
+        "menu_options": {
+          "auth0_headless": "E-Mail und Passwort (ohne Browser)",
+          "auth0": "Im Browser"
+        }
+      },
+      "auth0_headless": {
+        "title": "Bei Audi anmelden",
+        "description": "Geben Sie Ihre myAudi-E-Mail-Adresse und Ihr Passwort ein. Home Assistant meldet sich direkt an und behält nur das daraus entstehende Zugriffstoken, niemals Ihr Passwort. Verlangt Audi ein Captcha oder eine zusätzliche Prüfung, werden Sie automatisch zur Anmeldung im Browser weitergeleitet.\n\nDieses Anmeldeverfahren stammt aus dem Projekt VW Group Connect von @its-me-prash.",
+        "data": {
+          "username": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "reauth_auth0_headless": {
+        "title": "Erneut bei Audi authentifizieren",
+        "description": "Geben Sie Ihre myAudi-E-Mail-Adresse und Ihr Passwort ein. Home Assistant meldet sich direkt an und behält nur das daraus entstehende Zugriffstoken, niemals Ihr Passwort. Verlangt Audi ein Captcha oder eine zusätzliche Prüfung, werden Sie automatisch zur Anmeldung im Browser weitergeleitet.\n\nDieses Anmeldeverfahren stammt aus dem Projekt VW Group Connect von @its-me-prash.",
+        "data": {
+          "username": "E-Mail",
+          "password": "Passwort"
+        }
       },
       "reauth_confirm": {
         "title": "Erneut bei Audi authentifizieren",
