@@ -51,6 +51,21 @@ class AudiSensorEntityDescription(SensorEntityDescription):
     unit_fn: Callable[[Any], str | None] | None = None
 
 
+def _warning_lights_count(vehicle: Any) -> int | None:
+    """How many warning lamps the car is showing."""
+    lamps = vehicle.warning_lights
+    return None if lamps is None else len(lamps)
+
+
+def _warning_lights_attrs(vehicle: Any) -> dict[str, Any]:
+    """The lamps themselves, plus their texts as a flat list to template on."""
+    lamps = vehicle.warning_lights or []
+    return {
+        "warnings": lamps,
+        "texts": [lamp["text"] for lamp in lamps if lamp.get("text")],
+    }
+
+
 def _trip_data_value(vehicle: Any, attr_key: str) -> Any:
     """Extract timestamp from trip data dict as the sensor state."""
     td = getattr(vehicle, attr_key, None)
@@ -267,6 +282,15 @@ SENSOR_DESCRIPTIONS: tuple[AudiSensorEntityDescription, ...] = (
         name="Oil level",
         icon="mdi:oil",
         native_unit_of_measurement=PERCENTAGE,
+    ),
+    AudiSensorEntityDescription(
+        key="warning_lights",
+        attr_key="warning_lights",
+        name="Warning lights",
+        icon="mdi:car-light-alert",
+        capability="vehicleHealthWarnings",
+        value_fn=_warning_lights_count,
+        extra_attrs_fn=_warning_lights_attrs,
     ),
     AudiSensorEntityDescription(
         key="charging_state",
@@ -632,6 +656,8 @@ class AudiSensor(AudiEntity, SensorEntity):
     """Representation of an Audi sensor."""
 
     entity_description: AudiSensorEntityDescription
+    # The warning-lights sensor's lamp dicts; its flat "texts" list is recorded.
+    _unrecorded_attributes = frozenset({"warnings"})
 
     def __init__(
         self,

@@ -2662,6 +2662,17 @@ class AudiConnectVehicle:
         return check is not None and check != "unsupported"
 
     @property
+    def warning_lights(self):
+        """The warning lamps the car is showing, each a dict without its icon.
+        An empty list means the car reports no warnings."""
+        if self.warning_lights_supported:
+            return self._vehicle.state.get("warningLights")
+
+    @property
+    def warning_lights_supported(self):
+        return isinstance(self._vehicle.state.get("warningLights"), list)
+
+    @property
     def lock_supported(self):
         """A property, not a method. As a method the support check saw a bound
         function, which is always truthy, and created the lock on every car
