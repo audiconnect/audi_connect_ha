@@ -278,7 +278,7 @@ class AudiAccount(AudiConnectObserver):
         # Pass the fields through as supplied, without substituting defaults, so
         # the service layer can tell "the caller wants everything left alone"
         # apart from "the caller explicitly asked for all of it off".
-        await self.connection.start_climate_control(
+        if not await self.connection.start_climate_control(
             vin.lower(),
             service.data.get(CONF_CLIMATE_TEMP_F),
             service.data.get(CONF_CLIMATE_TEMP_C),
@@ -289,7 +289,11 @@ class AudiAccount(AudiConnectObserver):
             service.data.get(CONF_CLIMATE_SEAT_RR),
             service.data.get(CONF_CLIMATE_AT_UNLOCK),
             service.data.get(CONF_CLIMATE_MODE),
-        )
+        ):
+            raise HomeAssistantError(
+                "Audi Connect could not start climate control. "
+                "See the log for the underlying error."
+            )
 
     async def start_auxiliary_heating(self, vin: str, service: ServiceCall) -> None:
         """Start auxiliary heating for a vehicle by VIN."""

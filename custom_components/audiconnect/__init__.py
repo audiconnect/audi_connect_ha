@@ -9,7 +9,7 @@ from typing import Any
 import homeassistant.helpers.config_validation as cv
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry
@@ -233,7 +233,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
     async def _handle_start_climate_control(service: ServiceCall) -> None:
         result = _resolve_service_call(hass, service)
         if result is None:
-            return
+            raise HomeAssistantError(
+                "Unable to resolve an Audi vehicle and account for climate control. "
+                "See the log for details."
+            )
         vin, account = result
         await account.start_climate_control(vin, service)
 
