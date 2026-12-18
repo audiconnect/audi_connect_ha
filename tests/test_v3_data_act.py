@@ -3032,3 +3032,94 @@ async def test_combined_portal_login_walks_only_approved_requests():
     assert calls[-1].kwargs["headers"]["User-Agent"] == "HA_audiconnect"
     assert all(call.kwargs["allow_redirects"] is False for call in calls)
     assert all(call.kwargs["data"] is None for call in (calls[0], *calls[2:]))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "body", "reason"),
+    [
+        (200, '{"vehicles": [{"vin": "WAUZZZ4M0MD123456"}]}', None),
+        (401, "{}", "session_expired"),
+        (403, "{}", "access_denied"),
+        (429, "{}", "rate_limited"),
+        (200, "<html>Sign in</html>", "invalid_json"),
+        (200, '{"error": "anonymous"}', "invalid_schema"),
+    ],
+)
+async def test_portal_callback_without_access_cookie_requires_protected_read(
+    status, body, reason
+):
+    """The actual portal read, not a particular Set-Cookie header, proves access."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from custom_components.audiconnect.v3.data_act import PORTAL
+    from custom_components.audiconnect.v3.data_act_auth import (
+        CALLBACK,
+        IDENTITY,
+        DataActPortalLogin,
+    )
+    from custom_components.audiconnect.v3.quota import RateLimit
+
+    session = MagicMock()
+    quota = RateLimit()
+    login = DataActPortalLogin(
+        session, "owner@example.invalid", "synthetic-password", "BE"
+    )
+
+    def reply(code, *, html="", location=None):
+        async def chunks(_size):
+            yield html.encode()
+
+        response = SimpleNamespace(
+            status=code,
+            headers={"Location": location} if location else {},
+            cookies={},
+            content_length=len(html),
+            content=SimpleNamespace(iter_chunked=chunks),
+        )
+        context = MagicMock()
+        context.__aenter__.return_value = response
+        return context
+
+    session.request.side_effect = [
+        reply(
+            200,
+            html=(
+                '<form action="/login/authenticate">'
+                '<input type="hidden" name="state" value="opaque">'
+                '<input type="text" name="username">'
+                '<input type="password" name="password"></form>'
+            ),
+        ),
+        reply(302, location=PORTAL + "/login?state=" + login.state),
+        reply(302, location=PORTAL + CALLBACK),
+        # No access_token on this response; existing cookie jar remains intact.
+        reply(302),
+    ]
+    session.get.return_value = reply(status, html=body)
+
+    if reason is None:
+        await login.authenticate(quota)
+    else:
+        with pytest.raises(DataActUnavailable) as exc:
+            await login.authenticate(quota)
+        assert type(exc.value) is DataActUnavailable
+        assert exc.value.reason == reason
+        if status != 200:
+            assert exc.value.http_status == status
+
+    session.get.assert_called_once_with(
+        PORTAL + "/proxy_api/consent/me/vehicles?viewPosition=FRONT_LEFT",
+        headers={"User-Agent": "HA_audiconnect"},
+        allow_redirects=False,
+    )
+    assert session.request.call_count == 4
+    assert session.request.call_args_list[1].args == (
+        "POST",
+        IDENTITY + "/login/authenticate",
+    )
+    assert session.request.call_args.args == ("GET", PORTAL + CALLBACK)
+    assert quota.rate_limit_streak == (1 if status == 429 else 0)
+    if status in (401, 429):
+        assert quota.retry_at is not None

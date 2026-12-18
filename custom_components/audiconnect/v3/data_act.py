@@ -209,16 +209,18 @@ async def read_bounded(response, limit):
 class DataActClient:
     """Read existing subscriptions with an isolated, already authorized session."""
 
-    def __init__(self, session, login=None):
+    def __init__(self, session, login=None, *, quota=None):
         self.session = session
         self._login = login
         self._logged_in = login is None
         self._reauth_path = None
-        self.quota = RateLimit(
-            clear_streak_on_success=False,
-            recovery_delay=timedelta(minutes=15),
-            max_recovery_delay=timedelta(hours=24),
-        )
+        self.quota = quota
+        if self.quota is None:
+            self.quota = RateLimit(
+                clear_streak_on_success=False,
+                recovery_delay=timedelta(minutes=15),
+                max_recovery_delay=timedelta(hours=24),
+            )
         self.authorization_required = False
         self._request_lock = asyncio.Lock()
         self._identifiers = {}
@@ -412,7 +414,9 @@ class DataActClient:
         )
         rows = payload.get("vehicles") if isinstance(payload, dict) else payload
         if not isinstance(rows, list) or len(rows) > 2000:
-            raise DataActUnavailable("Invalid Data Act vehicle list")
+            raise DataActUnavailable(
+                "Invalid Data Act vehicle list", reason="invalid_schema"
+            )
         allowed = {vin.upper() for vin in vins} - self.denied_vins
         selected = {}
         duplicates = set()

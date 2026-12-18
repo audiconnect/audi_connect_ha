@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 from .quota import QuotaUnavailable
 from .data_act import (
     DataActAuthorizationRequired,
+    DataActClient,
     DataActUnavailable,
     PORTAL,
     PORTAL_USER_AGENT,
@@ -260,11 +261,23 @@ class DataActPortalLogin:
                         http_status=response.status,
                     )
                 if host == PORTAL_HOST and parsed.path == CALLBACK:
-                    if not response.cookies.get("access_token"):
-                        raise DataActUnavailable(
-                            "Data Act session not established",
-                            reason="session_cookie_missing",
-                        )
+                    cookie = response.cookies.get("access_token")
+                    if not getattr(cookie, "value", cookie):
+                        # A callback need not set the session cookie on this
+                        # specific response. Verify with the protected portal
+                        # resource using the complete, isolated cookie jar.
+                        # Never treat a redirect or anonymous cookie as proof.
+                        try:
+                            await DataActClient(
+                                self.session, quota=quota
+                            ).identity_rows(())
+                        except DataActUnavailable as err:
+                            # This is account sign-in, not VIN access denial.
+                            raise DataActUnavailable(
+                                "Data Act session verification failed",
+                                reason=err.reason,
+                                http_status=err.http_status,
+                            ) from err
                     return url, None
                 if response.status in (301, 302, 303):
                     location = response.headers.get("Location")
