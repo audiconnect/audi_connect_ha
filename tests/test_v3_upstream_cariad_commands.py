@@ -1510,3 +1510,39 @@ async def test_recovery_uses_only_targeted_reads_for_both_attempts(
     else:
         notify.assert_not_called()
         assert child.recovery_result == "expected_state_observed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fresh_at,expected_reads", [(60, 1), (870, 10)])
+async def test_recovery_observes_normal_poll_between_and_after_cloud_reads(
+    monkeypatch, fresh_at, expected_reads
+):
+    from custom_components.audiconnect.v3 import command_engine
+    from custom_components.audiconnect.v3.command_journal import CommandRecord
+
+    engine, _car = make_engine()
+    record = CommandRecord.begin(
+        "charging", "stop", "cariad.charging.stop", datetime.now(UTC).timestamp()
+    )
+    clock = 0.0
+    reads = []
+
+    async def advance(seconds):
+        nonlocal clock
+        clock += seconds
+
+    async def refresh(_current):
+        reads.append(clock)
+
+    def readback():
+        return False if fresh_at <= clock < fresh_at + 60 else None
+
+    monkeypatch.setattr(
+        command_engine, "time", SimpleNamespace(monotonic=lambda: clock)
+    )
+    monkeypatch.setattr(command_engine.asyncio, "sleep", advance)
+    result = await engine.commands.verify_recovery(
+        record, refresh, lambda: True, readback, window=900
+    )
+    assert result == (False, "fresh_native_capture")
+    assert reads == [90 * index for index in range(expected_reads)]

@@ -149,3 +149,29 @@ def test_missing_metadata_does_not_hide_real_poll_or_functional_errors():
     assert row["active_error_count"] == 1
     health.poll_error = "authentication_required"
     assert health.snapshot(engine, car)["status"] == "authentication_required"
+
+
+def test_source_auth_failures_are_independent_and_recover_on_matching_reads():
+    car = V3Vehicle(VIN, "Audi", "Audi Q8", "q8", "DE")
+    health = IntegrationHealth()
+    engine = NS(transport=NS(remaining_calls=50), last_cloud_poll_succeeded=True)
+    media = "graphql.inventory.images"
+    native = "cariad.discovery.readiness"
+    health.observe(VIN, media, "POST", NS(status=403, data={}), {})
+    health.family_auth_unavailable(VIN, "cariad")
+    health.observe(VIN, native, "GET", NS(status=401, data={}), {})
+    snapshot = health.snapshot(engine, car)
+    assert snapshot["status"] == "degraded"
+    assert snapshot["poll_error"] is None
+    assert {row["code"] for row in snapshot["active_findings"]} == {
+        "api_access_denied",
+        "api_authentication_rejected",
+        "family_auth_unavailable",
+    }
+    health.observe(VIN, media, "POST", NS(status=200, data={"data": {}}), {})
+    assert health.snapshot(engine, car)["active_error_count"] == 2
+    health.observe(
+        VIN, native, "GET", NS(status=200, data={"readiness": {"value": 1}}), {}
+    )
+    assert health.snapshot(engine, car)["status"] == "operational"
+    assert not health.snapshot(engine, car)["active_findings"]

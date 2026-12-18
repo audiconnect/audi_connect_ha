@@ -2249,3 +2249,472 @@ def test_all_four_service_intervals_convert_signed_remaining_amount(raw):
     profile = DevelopmentProfile(registry, car.context)
     observe_data_act(car, profile, payload, now, now.isoformat())
     assert not status_snapshot(car.readings)
+
+
+def test_indexed_data_act_uses_existing_status_and_preserves_slot_semantics():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        data_act_indexed_details,
+        remove_family_observations,
+    )
+
+    now = datetime.now(UTC)
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "BE")
+    profile = DevelopmentProfile(
+        CapabilityRegistry.from_json_file(catalog_path()), car.context
+    )
+
+    def row(name, value, number):
+        return {
+            "key": f"00000000-0000-4000-8000-{number:012d}",
+            "dataFieldName": name,
+            "value": value,
+            "timestampUtc": now.isoformat(),
+        }
+
+    payload = {
+        "vin": VIN,
+        "Data": [
+            row("doors.[0].open", "false", 1),
+            row("doors[1].position", "FIRST_ROW_RIGHT", 2),
+            row("doors.1.open", True, 3),
+            row("doors.[1].state", "VALID", 4),
+            row("profile_state_report.profiles.[2].target_soc", "80", 5),
+            row("profile_state_report.profiles.[3].target_soc", "90", 6),
+            row(
+                "profile_state_report.profiles.[2].timers.[0].activation_state",
+                False,
+                7,
+            ),
+            row(
+                "profile_state_report.profiles.[2].preferred_charging_times.[0].start_time",
+                "22:15",
+                8,
+            ),
+            row("plug_states.[0].lock_state", "PLUG_LOCK_STATE_LOCKED", 9),
+            row("battery_state_report.cruising_ranges.[0].range", "101", 10),
+            row("consumption_values.[1].consumption", "12.5", 11),
+            row("profile_state_report.profiles.[2].minimum_soc", "17", 12),
+            row("doors.[999].open", "true", 13),
+            row("open", "true", 14),
+        ],
+    }
+    assert observe_data_act(car, profile, payload, now, now.isoformat())
+    assert car.readings["right_front_door_open"]["value"] is True
+    assert "left_front_door_open" not in car.readings
+    assert "targetstateOfCharge" not in car.readings
+    detail = data_act_indexed_details(car)
+    assert detail["doors.index_0.open"]["value"] is False
+    assert detail["profile_state_report.profiles.index_2.target_soc"]["value"] == 80
+    assert detail["profile_state_report.profiles.index_3.target_soc"]["value"] == 90
+    assert detail["profile_state_report.profiles.index_2.minimum_soc"]["value"] is None
+    assert detail["consumption_values.index_1.consumption"]["value"] == 12.5
+    assert all("999" not in name for name in detail)
+    remove_family_observations(car, profile, "eu_data_act", now)
+    assert not data_act_indexed_details(car)
+    assert "right_front_door_open" not in car.readings
+
+
+def test_indexed_access_duplicate_positions_do_not_select_an_incomplete_slot():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        data_act_observations,
+    )
+
+    now = datetime.now(UTC)
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+
+    def row(name, value, number):
+        return {
+            "key": f"00000000-0000-4000-8000-{number:012d}",
+            "dataFieldName": name,
+            "value": value,
+            "timestampUtc": now.isoformat(),
+        }
+
+    for domain in ("door", "window"):
+        rows = [
+            row(f"{domain}s.[0].position", "FIRST_ROW_RIGHT", 1),
+            row(f"{domain}s.[0].open", "true", 2),
+        ]
+        target = f"right_front_{domain}_open"
+        assert (
+            data_act_observations({"Data": rows}, now, registry)[target]["value"]
+            is True
+        )
+        duplicate = row(f"{domain}s.[1].position", "FIRST_ROW_RIGHT", 3)
+        for extra in (
+            [],
+            [row(f"{domain}s.[1].open", "invalid", 4)],
+            [row(f"{domain}s.[1].open", "false", 4)],
+        ):
+            result = data_act_observations(
+                {"Data": rows + [duplicate] + extra}, now, registry
+            )
+            assert target not in result
+            assert result[f"data_act_indexed.{domain}s.index_0.open"]["value"] is True
+
+
+def test_indexed_data_act_projects_only_unambiguous_dated_ranges_and_plug():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        data_act_observations,
+    )
+
+    now = datetime.now(UTC)
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+
+    def row(name, value, number, stamp=now):
+        return {
+            "key": f"00000000-0000-4000-8000-{number:012d}",
+            "dataFieldName": name,
+            "value": value,
+            "timestampUtc": stamp.isoformat(),
+        }
+
+    rows = [
+        row("battery_state_report.cruising_ranges.[2].range", 92, 1),
+        row(
+            "battery_state_report.cruising_ranges.[2].engine_type",
+            "ENGINE_TYPE_TYPE_IS_ELECTRIC",
+            2,
+        ),
+        row("battery_state_report.cruising_ranges.[2].unit", "RANGE_UNIT_KM", 3),
+        row("plug_states.[0].plug_position", "PLUGPOSITION_REARRIGHT1", 4),
+        row(
+            "plug_states.[0].plug_connection_state",
+            "PLUG_CONNECTION_STATE_DISCONNECTED",
+            5,
+        ),
+        row("plug_states.[0].lock_state", "PLUG_LOCK_STATE_LOCKED", 6),
+    ]
+
+    def project(items):
+        return data_act_observations({"Data": items}, now, registry)
+
+    result = project(rows)
+    assert result["measuredElectricRange"]["value"] == 92
+    assert result["plugState"]["value"] == "disconnected"
+    assert result["plugLockState"]["value"] == "locked"
+    assert "primaryEngineRange" not in result
+    assert "TOTAL_RANGE" not in result
+    for engine in ("ENGINE_TYPE_PETROL_GASOLINE", "ENGINE_TYPE_PETROL_DIESEL"):
+        fuel = project(
+            [
+                rows[0],
+                row("battery_state_report.cruising_ranges.[2].engine_type", engine, 2),
+            ]
+            + rows[2:]
+        )
+        assert fuel["measuredFuelRange"]["value"] == 92
+        assert "measuredElectricRange" not in fuel
+    unknown = project(
+        [
+            rows[0],
+            row("battery_state_report.cruising_ranges.[2].engine_type", "UNKNOWN", 2),
+        ]
+        + rows[2:]
+    )
+    assert "measuredFuelRange" not in unknown
+    assert "measuredElectricRange" not in unknown
+    assert "measuredElectricRange" not in project(rows[1:])
+    assert "plugState" not in project(rows[:3] + rows[4:])
+    assert "plugState" not in project(
+        rows + [row("plug_states.[1].plug_position", "PLUGPOSITION_FRONT", 7)]
+    )
+    assert "measuredElectricRange" not in project(
+        rows[:2]
+        + [row("battery_state_report.cruising_ranges.[2].unit", "RANGE_UNIT_MI", 3)]
+        + rows[3:]
+    )
+    assert "measuredElectricRange" not in project(
+        rows[:2]
+        + [
+            row(
+                "battery_state_report.cruising_ranges.[2].unit",
+                "RANGE_UNIT_KM",
+                3,
+                now - timedelta(seconds=1),
+            )
+        ]
+        + rows[3:]
+    )
+
+
+def test_indexed_data_act_service_requires_type_unit_and_consistent_capture():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        data_act_observations,
+    )
+
+    now = datetime.now(UTC)
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+
+    def row(slot, field, value, number):
+        return {
+            "key": f"00000000-0000-4000-8000-{number:012d}",
+            "dataFieldName": f"service_maintenances.[{slot}].{field}",
+            "value": value,
+            "timestampUtc": now.isoformat(),
+        }
+
+    rows = [
+        row(1, "service_type", "SERVICE_TYPE_INSPECTION", 1),
+        row(1, "due_in_time.current_value", 140, 2),
+        row(1, "due_in_time.unit", "UNIT_TIME_DAY", 3),
+        row(1, "due_in_time.state", "VALID", 4),
+        row(2, "service_type", "SERVICE_TYPE_OIL", 5),
+        row(2, "due_in_distance.current_value", -250, 6),
+        row(2, "due_in_distance.unit", "UNIT_DISTANCE_KM", 7),
+    ]
+
+    def project(items):
+        return data_act_observations({"Data": items}, now, registry)
+
+    inspection = "MAINTENANCE_INTERVAL_TIME_TO_INSPECTION"
+    oil = "MAINTENANCE_INTERVAL_DISTANCE_TO_OIL_CHANGE"
+    result = project(rows)
+    assert result[inspection]["value"] == 140
+    assert result[oil]["value"] == -250
+    assert inspection not in project(rows[1:])
+    assert inspection not in project(rows[:2] + rows[3:])
+    assert inspection not in project(
+        rows[:3] + [row(1, "due_in_time.state", "INVALID", 4)] + rows[4:]
+    )
+    assert oil not in project(
+        rows[:-1] + [row(2, "due_in_distance.unit", "UNIT_DISTANCE_MILES", 7)]
+    )
+    assert oil not in project(
+        rows
+        + [
+            row(3, "service_type", "SERVICE_TYPE_OIL", 8),
+            row(3, "due_in_distance.current_value", 100, 9),
+            row(3, "due_in_distance.unit", "UNIT_DISTANCE_KM", 10),
+        ]
+    )
+
+
+def test_indexed_profile_ids_and_schedule_times_are_typed_read_only():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        data_act_observations,
+    )
+
+    now = datetime.now(UTC)
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+
+    def row(name, value, number):
+        return {
+            "key": f"00000000-0000-4000-8000-{number:012d}",
+            "dataFieldName": name,
+            "value": value,
+            "timestampUtc": now.isoformat(),
+        }
+
+    prefix = "profile_state_report.profiles.[2]."
+    rows = [
+        row(prefix + "profile_id", "17", 1),
+        row(prefix + "profile_type", "PROFILE_TYPE_LOCATION_BASED", 2),
+        row(prefix + "timers.[0].timer_id", "1.5", 3),
+        row(
+            prefix + "timers.[0].single.departure_date_time",
+            "2027-01-03T08:30:00+01:00",
+            4,
+        ),
+        row(prefix + "profile_options.smart_charging_enabled", False, 5),
+        row("timers.[0].single.departure_date_time", "2027-01-03T08:30:00", 6),
+        row("consumption_values.[0].speed_threshold_index", "2.5", 7),
+    ]
+    forged = row(prefix + "target_soc", 90, 8)
+    forged["key"] = next(iter(registry.families["eu_data_act"]["observations"]))
+    result = data_act_observations({"Data": rows + [forged]}, now, registry)
+    base = "data_act_indexed.profile_state_report.profiles.index_2."
+    assert result[base + "profile_id"]["value"] == 17
+    assert type(result[base + "profile_id"]["value"]) is int
+    assert result[base + "timers.index_0.timer_id"]["value"] is None
+    assert (
+        result[base + "timers.index_0.single.departure_date_time"]["value"]
+        == "2027-01-03T07:30:00+00:00"
+    )
+    assert result[base + "profile_options.smart_charging_enabled"]["value"] is False
+    assert (
+        result["data_act_indexed.timers.index_0.single.departure_date_time"]["value"]
+        is None
+    )
+    assert (
+        result["data_act_indexed.consumption_values.index_0.speed_threshold_index"][
+            "value"
+        ]
+        is None
+    )
+    assert base + "target_soc" not in result
+    assert "targetstateOfCharge" not in result
+    assert all(sample["detail"] for sample in result.values())
+
+
+def test_data_act_consumption_bands_use_reported_identity_not_slot():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        data_act_consumption_bands,
+    )
+
+    now = datetime.now(UTC)
+    vehicle = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    profile = DevelopmentProfile(
+        CapabilityRegistry.from_json_file(catalog_path()), vehicle.context
+    )
+
+    def row(slot, field, value, number, stamp=now):
+        return {
+            "key": f"00000000-0000-4000-8000-{number:012d}",
+            "dataFieldName": f"consumption_values.[{slot}].{field}",
+            "value": value,
+            "timestampUtc": stamp.isoformat(),
+        }
+
+    rows = [
+        row(3, "speed_threshold_index", 7, 1),
+        row(3, "consumption", 12.5, 2),
+        row(3, "consumption_value_type", "CONSUMPTION_VALUE_TYPE_REAL", 3),
+        row(5, "speed_threshold_index", 2, 4),
+        row(5, "consumption", 9.5, 5, now - timedelta(seconds=1)),
+    ]
+
+    def observe(items):
+        observe_data_act(
+            vehicle, profile, {"vin": VIN, "Data": items}, now, now.isoformat()
+        )
+
+    observe(rows)
+    bands = data_act_consumption_bands(vehicle)
+    assert set(bands) == {"7"}
+    assert bands["7"]["value"] == 12.5
+    assert bands["7"]["value_type"] == "CONSUMPTION_VALUE_TYPE_REAL"
+    assert "unit" not in bands["7"]
+    observe([row(4, "speed_threshold_index", 7, 6)])
+    assert data_act_consumption_bands(vehicle) == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_replaced_data_act_session_cannot_publish_or_acknowledge_old_delivery(
+    fails,
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+    from custom_components.audiconnect.v3.status_engine import StatusEngine
+
+    now = datetime.now(UTC)
+    car = V3Vehicle(VIN, "Audi", "Q8", "q8", "DE")
+    profile = DevelopmentProfile(
+        CapabilityRegistry.from_json_file(catalog_path()), car.context
+    )
+    old, new = DataActClient(None), DataActClient(None)
+    old.acknowledge = Mock()
+    new.acknowledge = Mock()
+    auth = SimpleNamespace(data_act_client=old)
+    storage = SimpleNamespace(async_save=AsyncMock())
+    status = StatusEngine(
+        hass=None,
+        entry=None,
+        auth=auth,
+        transport=None,
+        storage=storage,
+        vehicles={VIN.lower(): car},
+        profiles={VIN.lower(): profile},
+        discover=None,
+        known_inventory=None,
+        operation_request=None,
+        api_record=None,
+        notify=Mock(),
+    )
+    payload = {"vin": VIN, "Data": [sample("52", now.isoformat())]}
+    assert observe_data_act(car, profile, payload, now, now.isoformat())
+    car.readings["mileage"] = {"family": "cariad", "value": 123}
+
+    async def replaced():
+        auth.data_act_client = new
+        if fails:
+            raise RuntimeError("old session closed")
+        return [(car, profile, payload, now, now.isoformat(), "old-delivery")]
+
+    status._poll_data_act = replaced
+    await status._collect_data_act()
+    assert "stateOfCharge" not in car.readings
+    assert car.readings["mileage"]["value"] == 123
+    old.acknowledge.assert_not_called()
+    new.acknowledge.assert_not_called()
+    assert status._data_act_attempt_at is None
+
+
+@pytest.mark.asyncio
+async def test_replaced_data_act_session_cannot_apply_old_identity():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+    from custom_components.audiconnect.v3.status_engine import StatusEngine
+
+    car = V3Vehicle(VIN, "Audi vehicle", "", "", "BE")
+    profile = DevelopmentProfile(
+        CapabilityRegistry.from_json_file(catalog_path()), car.context
+    )
+    old, new = DataActClient(None), DataActClient(None)
+    auth = SimpleNamespace(data_act_client=old)
+    apply = Mock()
+    status = StatusEngine(
+        hass=None,
+        entry=None,
+        auth=auth,
+        transport=None,
+        storage=None,
+        vehicles={VIN.lower(): car},
+        profiles={VIN.lower(): profile},
+        discover=None,
+        known_inventory=None,
+        operation_request=None,
+        api_record=None,
+        apply_identity=apply,
+    )
+
+    async def replaced(_vins):
+        auth.data_act_client = new
+        return [{"vin": VIN, "payload": {"modelName": "Audi Q8"}}]
+
+    old.identity_rows = replaced
+    assert not await status._enrich_data_act_identity(old)
+    apply.assert_not_called()
+    assert "eu_data_act.identity.vehicles" not in profile.job_schema
+
+
+def test_indexed_dictionary_uuid_cannot_be_relabelled_or_define_slot_identity():
+    from custom_components.audiconnect.v3.registry import data_act_mapping
+
+    registry = CapabilityRegistry.from_json_file(catalog_path())
+    family = registry.families["eu_data_act"]
+    target_uuid = "3974d399-7d2c-35f6-b050-10cf4471980a"
+    minimum_uuid = "03fc6a1a-29a9-3ec5-af18-40b4fdc4eb9b"
+    for slot in (0, 3):
+        prefix = f"profile_state_report.profiles.[{slot}]."
+        mapping, ident = data_act_mapping(family, target_uuid, prefix + "target_soc")
+        assert mapping["detail"]
+        assert ident.endswith(f".index_{slot}.target_soc")
+        assert data_act_mapping(family, minimum_uuid, prefix + "target_soc") == (
+            None,
+            None,
+        )
+        assert data_act_mapping(family, target_uuid, prefix + "minimum_soc") == (
+            None,
+            None,
+        )
+    unknown = "00000000-0000-4000-8000-000000000001"
+    assert data_act_mapping(
+        family, unknown, "profile_state_report.profiles.[1].target_soc"
+    )[0]["detail"]
+
+
+def test_catalog_rejects_duplicate_indexed_dictionary_uuid():
+    from custom_components.audiconnect.v3.registry import RegistryError
+
+    raw = json.loads(catalog_path().read_text())
+    family = raw["api_families"]["eu_data_act"]["indexed_observations"]
+    first = family["profile_state_report.profiles.[*].target_soc"]["known_keys"][0]
+    family["profile_state_report.profiles.[*].minimum_soc"]["known_keys"].append(first)
+    with pytest.raises(RegistryError, match="Ambiguous observation UUID"):
+        CapabilityRegistry(raw)

@@ -60,6 +60,18 @@ def configure_readback(record, params):
         ident, value = values.get("profile_id"), values.get("value")
         if type(ident) is int and value in PROFILE_CURRENT_OPTIONS:
             match = ("locationChargingCurrent", [f"{ident}:{value}"])
+    if (record.capability, record.action) == (
+        "charging",
+        "set_location_charge_target",
+    ):
+        ident, value = values.get("profile_id"), values.get("value")
+        if type(ident) is int:
+            try:
+                validate_parameter(value, SOC)
+            except ValueError:
+                pass
+            else:
+                match = ("locationChargingTarget", [f"{ident}:{value}"])
     if (record.capability, record.action) == ("charging", "set_charge_mode"):
         value = values.get("value")
         if value in ("manual", "timer"):
@@ -68,13 +80,7 @@ def configure_readback(record, params):
         values
     ) == 1:
         field, value = next(iter(values.items()))
-        # Keep the existing readback scope; the external-power preference
-        # has no reviewed single-setting readback contract.
-        if (
-            field in CLIMATE_SETTING_FIELDS
-            and field != "climatisationWithoutExternalPower"
-            and type(value) is bool
-        ):
+        if field in CLIMATE_SETTING_FIELDS and type(value) is bool:
             match = (CLIMATE_SETTING_FIELDS[field], [value])
     if (
         record.capability == "climate"
@@ -92,29 +98,49 @@ def configure_readback(record, params):
         record.readback_values = list(match[1])
 
 
-def _readback_row(car, attribute, now=None, *, registry=None):
+def _readback_row(car, attribute, now=None, *, registry=None, profile_id=None):
     """Use native evidence, independently of the selected display observation."""
     key = "climatisationState" if attribute == "climate" else attribute
-    if attribute == "locationChargingCurrent":
+    if attribute in ("locationChargingCurrent", "locationChargingTarget"):
         key = "charging_profile_context_detail"
     _, row = select_reading(
         car, (key,), key, now=now, registry=registry, families=("cariad", "mbb", "")
     )
-    if attribute == "locationChargingCurrent" and row:
+    # Retained or manually configured historical mappings cannot use
+    # auxiliary-heater telemetry as physical cabin-climate confirmation.
+    if (
+        attribute == "climate"
+        and row
+        and ".auxiliaryHeatingStatus." in (row.get("path") or "")
+    ):
+        return {}
+    if key == "charging_profile_context_detail" and row:
         context = row.get("value")
-        if not isinstance(context, dict):
+        if not isinstance(context, dict) or row.get("family") != "cariad":
             return {}
-        ident = context.get("active_profile_id")
-        profile = unique_charging_profile(context.get("profiles"), ident)
-        option = (profile or {}).get("maxChargingCurrent")
-        if option not in PROFILE_CURRENT_OPTIONS:
-            return {}
+        if attribute == "locationChargingCurrent":
+            ident = context.get("active_profile_id")
+            profile = unique_charging_profile(context.get("profiles"), ident)
+            option = (profile or {}).get("maxChargingCurrent")
+            if option not in PROFILE_CURRENT_OPTIONS:
+                return {}
+        else:
+            ident = profile_id
+            profile = unique_charging_profile(context.get("profiles"), ident)
+            option = (profile or {}).get("targetSOC_pct")
+            if type(option) not in (int, float) or not 0 <= option <= 100:
+                return {}
+            if not float(option).is_integer():
+                return {}
+            option = int(option)
         return {**row, "value": f"{ident}:{option}"}
     return row or {}
 
 
-def _readback_value(car, attribute, now=None, *, registry=None, started_at=None):
-    row = _readback_row(car, attribute, now, registry=registry)
+def _readback_value(
+    car, attribute, now=None, *, registry=None, started_at=None, profile_id=None
+):
+    row = _readback_row(car, attribute, now, registry=registry, profile_id=profile_id)
     observed = _capture_in_utc(row.get("observed"))
     if row.get("status") == "invalid_value" or (
         started_at is not None
@@ -224,12 +250,23 @@ def reconcile_readback(record, car, now=None, *, registry=None) -> bool:
     if not record.readback_attribute or not record.readback_values:
         return False
     now = now or datetime.now(UTC)
+    profile_id = None
+    if record.readback_attribute == "locationChargingTarget":
+        if len(record.readback_values) != 1 or not isinstance(
+            record.readback_values[0], str
+        ):
+            return False
+        try:
+            profile_id = int(record.readback_values[0].split(":", 1)[0])
+        except ValueError:
+            return False
     value, captured = _readback_value(
         car,
         record.readback_attribute,
         now,
         registry=registry,
         started_at=record.started_at,
+        profile_id=profile_id,
     )
     if captured is None or captured.timestamp() <= record.started_at:
         return False
@@ -313,6 +350,75 @@ def reconcile_access_mismatch(record, car, now=None, *, registry=None) -> bool:
     return True
 
 
+def reconcile_target_soc_mismatch(record, car, now=None, *, registry=None) -> bool:
+    """Two distinct native captures can disprove optimistic target projection."""
+    if (
+        record.origin != "home_assistant"
+        or (record.capability, record.action) != ("charging", "set_target_soc")
+        or record.readback_attribute != "targetstateOfCharge"
+        or record.state not in ("accepted_unconfirmed", "backend_completed")
+        or record.http_status is None
+        or not 200 <= record.http_status < 300
+        or record.backend_result in ("rejected", "transport_uncertain")
+        or record.readback_observed_at is not None
+        or record.readback_mismatch_at is not None
+        or not record.readback_values
+    ):
+        return False
+    now = now or datetime.now(UTC)
+    row = _readback_row(car, "targetstateOfCharge", now, registry=registry)
+    value = recent_native_value(
+        record,
+        car,
+        "targetstateOfCharge",
+        now=now,
+        registry=registry,
+        max_age_seconds=3600,
+    )
+    if type(value) not in (int, float) or not 0 <= value <= 100:
+        return False
+    if value in record.readback_values:
+        return False
+    captured = _capture_in_utc(row.get("captured"))
+    observed = _capture_in_utc(row.get("observed"))
+    if captured is None or observed is None:
+        return False
+    earlier = False
+    for sample in getattr(car, "charging_observations", ()):
+        if (
+            sample.get("attribute") != "targetstateOfCharge"
+            or sample.get("family") != row.get("family")
+            or sample.get("status") == "invalid_value"
+        ):
+            continue
+        received = _capture_in_utc(sample.get("observed"))
+        stamp = _valid_capture(sample.get("captured"), received or now)
+        if (
+            received is None
+            or stamp is None
+            or not record.started_at < stamp.timestamp() < captured.timestamp()
+            or not record.started_at < received.timestamp() < observed.timestamp()
+        ):
+            continue
+        prior = sample.get("value")
+        if type(prior) not in (int, float) or not 0 <= prior <= 100:
+            continue
+        if prior in record.readback_values:
+            return False
+        earlier |= prior == value
+    if not earlier:
+        return False
+    record.readback_mismatch_at = captured.timestamp()
+    return True
+
+
+def reconcile_readback_mismatch(record, car, now=None, *, registry=None) -> bool:
+    """Record contrary telemetry through the same command journal."""
+    return reconcile_access_mismatch(
+        record, car, now, registry=registry
+    ) or reconcile_target_soc_mismatch(record, car, now, registry=registry)
+
+
 # Command feedback is separate from actual vehicle telemetry.
 OPTIMISTIC_TTL_SECONDS = 5 * 60
 _ACCEPTED = frozenset({"accepted_unconfirmed", "backend_completed"})
@@ -378,7 +484,8 @@ def optimistic_expiry(record):
         or record.http_status is None
         or not 200 <= record.http_status < 300
         or not projection_attributes(record)
-        or record.readback_attribute in ("chargingState", "locationChargingCurrent")
+        or record.readback_attribute
+        in ("chargingState", "locationChargingCurrent", "locationChargingTarget")
         or record.backend_result in ("rejected", "transport_uncertain")
         or record.state not in _ACCEPTED
     ):
@@ -477,6 +584,7 @@ def command_attributes(profile, capability, actions, *, attribute=None):
             if record and getattr(record, "readback_mismatch_at", None) is not None
             else None
         ),
+        "command_recovery_result": record.recovery_result if record else None,
         "command_completed_at": (
             datetime.fromtimestamp(record.completed_at, UTC).isoformat()
             if record and record.completed_at is not None
@@ -531,7 +639,7 @@ def observe_command_response(record, car, profile, family, response):
     )
     project_vehicle_capture(car, response.observed_at)
     reconcile_readback(record, car, response.observed_at, registry=profile.registry)
-    reconcile_access_mismatch(
+    reconcile_readback_mismatch(
         record, car, response.observed_at, registry=profile.registry
     )
     return True

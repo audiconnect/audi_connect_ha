@@ -1,5 +1,5 @@
 {
-  "scope": "Source-declared keys and service names from six files per pinned source; generated and supplemental entities remain in the 109-row primary matrix. Does not prove equivalent runtime semantics.",
+  "scope": "Source-declared keys and service names from six files per pinned source; generated and supplemental entities remain in the 111-row primary matrix. Does not prove equivalent runtime semantics.",
   "sources": {
     "upstream": {
       "repository": "audiconnect/audi_connect_ha",
@@ -233,10 +233,10 @@
   "pre_repair_ref": "a0f188647e857c16392c75bb3826d9ec6c9e28ec",
   "reviewed_ref": "87b127c3908fde97d749d57ee1fe8f82551119a4",
   "unchanged_v2_business_blob_sha1": {
-    "audi_services": "53af5c41ba2775dd123a7437124a48300300b913",
-    "audi_connect_account": "d71287a6f1a5f28ec052219d0a3e159e63f50fd3",
+    "audi_services": "a989f00507195459d30c505bbce2929e8c16e543",
+    "audi_connect_account": "b8c141aa8fa28beffc585f0961291649a7971511",
     "audi_account": "b7516b1e50d414a7936d3055848ebc76f8d45dcf",
-    "audi_models": "c02252e54504e5c4fde3ed08e832eb5d3f7608cb",
+    "audi_models": "cb76ae17b5a480ce041b1e66ef575d32e7379687",
     "audi_api": "8b4c394f50493bf79f75a4d0f2b3fa4536b10ff2",
     "coordinator": "4ffe0233b1c868202c14608c45e131c0b6ffd601",
     "audi_entity": "8a2b30d7d265958dce57c3649b63149e18c97e05",
@@ -291,5 +291,23 @@
     "base": "49fc2ab338b0c91df1b6fbbbc6a938870a01f485",
     "previous_blob": "b1063bd0f840d8b26a59a96e8d7b52f791fd2ea6",
     "description": "Owner-approved B55 shared transport correction: prevent redirect and aiohttp disconnect replay of vehicle writes; leave authentication redirects and existing command routing unchanged. Pinned hash renewed after targeted regression tests; physical qualification remains required."
+  },
+  "b78_upstream_reconciliation": {
+    "base": "26d3433d086aab89fc53b0c6f3c30d436dd86179",
+    "upstream_ref": "8f89998a9dd8a91ce44988367de0df9d020bae5a",
+    "previous_blobs": {
+      "audi_services": "53af5c41ba2775dd123a7437124a48300300b913",
+      "audi_connect_account": "d71287a6f1a5f28ec052219d0a3e159e63f50fd3",
+      "audi_models": "c02252e54504e5c4fde3ed08e832eb5d3f7608cb"
+    },
+    "description": "B78 owner-authorized upstream reconciliation: headless Auth0, warning lights and location AC charging current; retain B77 climate staging and V3 dispatch. Source pins renewed from reviewed exact tree; no physical acceptance asserted."
+  },
+  "b78_primary_auth_recovery": {
+    "base": "d8e145cea488d9f494c09a0b7e7443fa5f01337a",
+    "previous_blobs": {
+      "audi_connect_account": "8bf65a759f38ced3cbd89ca9115783431fe01b31",
+      "audi_services": "431d072fbe41a90adc2702b0285f43d2deee017d"
+    },
+    "description": "Reviewed additive shared Auth0 renewal on primary native status read HTTP 401, generation-scoped and rate-limited; normal V2 expiry handling remains unchanged, no command replay or new login provider."
   }
 }

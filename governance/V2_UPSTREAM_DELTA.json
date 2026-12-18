@@ -1,23 +1,24 @@
 {
   "schema_version": 1,
   "scope": "Upstream dev review candidate shared-runtime delta",
-  "upstream_commit": "c4f095dd46a3b5c7b438633ac2db16aabffe8f28",
+  "upstream_commit": "8f89998a9dd8a91ce44988367de0df9d020bae5a",
   "upstream_blobs": {
     "custom_components/audiconnect/__init__.py": "83fa70fb02b0ef7df822c6f9c3bc3a8ad49c9926",
     "custom_components/audiconnect/api_probe.py": "9d870e49ca4ca5dc78f6a4db372760b4a97149a6",
     "custom_components/audiconnect/audi_account.py": "b7516b1e50d414a7936d3055848ebc76f8d45dcf",
     "custom_components/audiconnect/audi_api.py": "9e569a7e93500498c16cda87ca2d01c73c8582d1",
-    "custom_components/audiconnect/audi_connect_account.py": "f570b2f701a1ad510459f76d0f1ed50b3be000ed",
+    "custom_components/audiconnect/audi_connect_account.py": "156d3cb9b076a99f35f8282c282aac194f6a5920",
     "custom_components/audiconnect/audi_entity.py": "8a2b30d7d265958dce57c3649b63149e18c97e05",
-    "custom_components/audiconnect/audi_models.py": "c02252e54504e5c4fde3ed08e832eb5d3f7608cb",
-    "custom_components/audiconnect/audi_services.py": "24438152f9e725c864f03f5b9f1cc4c5b1fc513c",
+    "custom_components/audiconnect/audi_models.py": "cb76ae17b5a480ce041b1e66ef575d32e7379687",
+    "custom_components/audiconnect/audi_services.py": "c065dad0bcbc621d1853d0a61af15239ce4c5406",
+    "custom_components/audiconnect/auth0_headless.py": "50941e1ca51d580cc132e735e1a0640ea1317ad0",
     "custom_components/audiconnect/binary_sensor.py": "9d2de563e454b98624846e3a02d80c357faeab81",
     "custom_components/audiconnect/button.py": "03343ae61476636602976b56407c9617a1e581a5",
     "custom_components/audiconnect/capability_catalog.py": "6f9f69edc3469610932e3c3da7f8cab39e3aa585",
     "custom_components/audiconnect/capability_jobs.py": "6c0fda0654b7d8c09ca67984096d05398f08102d",
-    "custom_components/audiconnect/climate.py": "3aaa5e3921c27e394d053fc9189dfe25153bc8b6",
-    "custom_components/audiconnect/config_flow.py": "a53844c689bbca85f11f05c1f9a1727b0d828e54",
-    "custom_components/audiconnect/const.py": "044c912ba16f0f725051e47df7d117f61d43ed6d",
+    "custom_components/audiconnect/climate.py": "c4e5817caf854781ca042c05ba179e1821858cdb",
+    "custom_components/audiconnect/config_flow.py": "5b7dae90d91418a6c0a8cb11079664ab51e4f98d",
+    "custom_components/audiconnect/const.py": "1383807065c7296a436068533b9734a729ed9c51",
     "custom_components/audiconnect/coordinator.py": "4ffe0233b1c868202c14608c45e131c0b6ffd601",
     "custom_components/audiconnect/device_tracker.py": "d817fe9dcb4012dec5d600b7d31a6512146d3b97",
     "custom_components/audiconnect/diagnostic_events.py": "7d6b41f009b8de4266a67a901e24f4e66805c2fc",
@@ -27,14 +28,14 @@
     "custom_components/audiconnect/lock.py": "f303eed817752e1b449df8694977d3026a73203c",
     "custom_components/audiconnect/manifest.json": "e14c95959d9ec094693d93b45ecf9aa533d28f57",
     "custom_components/audiconnect/number.py": "922ae025cf16b9665b5a6d3a37885e90ef335dfd",
-    "custom_components/audiconnect/select.py": "d59788359a764e2dbddf273a4d16d1166012a93e",
-    "custom_components/audiconnect/sensor.py": "b8d0ada40cdbe4515ff8ac44e3bd3cae52004309",
+    "custom_components/audiconnect/select.py": "55204c0772600cbcd8279e5c153c6b0fc807f9e8",
+    "custom_components/audiconnect/sensor.py": "0284bfbfacb45d957bc0563918aefc7135f28c5f",
     "custom_components/audiconnect/services.yaml": "1c2629be225460d2b8ea2d2112ec9aa66957500e",
-    "custom_components/audiconnect/strings.json": "ee7cade4b7e3141848bb82a0ce70df5a40437801",
+    "custom_components/audiconnect/strings.json": "454c5303366c33690427469821eea015eec4168c",
     "custom_components/audiconnect/switch.py": "bb1526ee262589bd946e0e655d89f204995e7367",
     "custom_components/audiconnect/system_health.py": "7d1dbd4ba9edc08d1bc7a6afc62ea2203fe9af55",
-    "custom_components/audiconnect/translations/de.json": "5966797c9b391cb63a5304d095c6b7ae45148726",
-    "custom_components/audiconnect/translations/en.json": "ee7cade4b7e3141848bb82a0ce70df5a40437801",
+    "custom_components/audiconnect/translations/de.json": "fe3a9fd64b72271a6abc43c4813ab0ef320e3db7",
+    "custom_components/audiconnect/translations/en.json": "454c5303366c33690427469821eea015eec4168c",
     "custom_components/audiconnect/translations/fi.json": "0f00aa81042896876b674fd96993b3a000e363f2",
     "custom_components/audiconnect/translations/fr.json": "0a282e073671f34cea7d2002c5865b2a585a4855",
     "custom_components/audiconnect/translations/nb.json": "256310fba66f9a08a97b26d09ba1ab4c93f7035c",
@@ -57,13 +58,13 @@
     },
     {
       "path": "custom_components/audiconnect/audi_connect_account.py",
-      "upstream_blob": "f570b2f701a1ad510459f76d0f1ed50b3be000ed",
-      "development_blob": "d71287a6f1a5f28ec052219d0a3e159e63f50fd3"
+      "upstream_blob": "156d3cb9b076a99f35f8282c282aac194f6a5920",
+      "development_blob": "b8c141aa8fa28beffc585f0961291649a7971511"
     },
     {
       "path": "custom_components/audiconnect/audi_services.py",
-      "upstream_blob": "24438152f9e725c864f03f5b9f1cc4c5b1fc513c",
-      "development_blob": "53af5c41ba2775dd123a7437124a48300300b913"
+      "upstream_blob": "c065dad0bcbc621d1853d0a61af15239ce4c5406",
+      "development_blob": "a989f00507195459d30c505bbce2929e8c16e543"
     },
     {
       "path": "custom_components/audiconnect/binary_sensor.py",
@@ -77,18 +78,18 @@
     },
     {
       "path": "custom_components/audiconnect/climate.py",
-      "upstream_blob": "3aaa5e3921c27e394d053fc9189dfe25153bc8b6",
+      "upstream_blob": "c4e5817caf854781ca042c05ba179e1821858cdb",
       "development_blob": "eea4dc9f18e1bb7810c41ce98c85a48c3cb95f44"
     },
     {
       "path": "custom_components/audiconnect/config_flow.py",
-      "upstream_blob": "a53844c689bbca85f11f05c1f9a1727b0d828e54",
-      "development_blob": "84d6027f8255e1c45770a49f3acf53416da44f18"
+      "upstream_blob": "5b7dae90d91418a6c0a8cb11079664ab51e4f98d",
+      "development_blob": "6380f11d83be595556239026eecd6870f2975d81"
     },
     {
       "path": "custom_components/audiconnect/const.py",
-      "upstream_blob": "044c912ba16f0f725051e47df7d117f61d43ed6d",
-      "development_blob": "4f20c2556c90fc38ce55ed834d7f0f8b1c6b7e74"
+      "upstream_blob": "1383807065c7296a436068533b9734a729ed9c51",
+      "development_blob": "f3dff1494ca77f03047636a4652a0bd7ffd3f410"
     },
     {
       "path": "custom_components/audiconnect/device_tracker.py",
@@ -122,13 +123,13 @@
     },
     {
       "path": "custom_components/audiconnect/select.py",
-      "upstream_blob": "d59788359a764e2dbddf273a4d16d1166012a93e",
-      "development_blob": "ef5565d6f5c019b9556a951114cbe99b2e96c52b"
+      "upstream_blob": "55204c0772600cbcd8279e5c153c6b0fc807f9e8",
+      "development_blob": "23e06467396642010bd6768bcf18c40fa51d6220"
     },
     {
       "path": "custom_components/audiconnect/sensor.py",
-      "upstream_blob": "b8d0ada40cdbe4515ff8ac44e3bd3cae52004309",
-      "development_blob": "ddde50f21030ef41f67f85caa88da306e6b0565e"
+      "upstream_blob": "0284bfbfacb45d957bc0563918aefc7135f28c5f",
+      "development_blob": "8dde66c9db54869b8a44ba9b1aacea9d27dbfd45"
     },
     {
       "path": "custom_components/audiconnect/services.yaml",
@@ -137,8 +138,8 @@
     },
     {
       "path": "custom_components/audiconnect/strings.json",
-      "upstream_blob": "ee7cade4b7e3141848bb82a0ce70df5a40437801",
-      "development_blob": "512b4e6ed11bbb62bb3f4531f2ecbbc309077fab"
+      "upstream_blob": "454c5303366c33690427469821eea015eec4168c",
+      "development_blob": "3b2311ee907ced803b5d5894866fcdb577ed8be1"
     },
     {
       "path": "custom_components/audiconnect/switch.py",
@@ -147,13 +148,13 @@
     },
     {
       "path": "custom_components/audiconnect/translations/de.json",
-      "upstream_blob": "5966797c9b391cb63a5304d095c6b7ae45148726",
-      "development_blob": "0f8246ffe312389a7febfe1c9251d9ae66243b35"
+      "upstream_blob": "fe3a9fd64b72271a6abc43c4813ab0ef320e3db7",
+      "development_blob": "7b2ec8b4877969e334770c643694163b98efdf50"
     },
     {
       "path": "custom_components/audiconnect/translations/en.json",
-      "upstream_blob": "ee7cade4b7e3141848bb82a0ce70df5a40437801",
-      "development_blob": "512b4e6ed11bbb62bb3f4531f2ecbbc309077fab"
+      "upstream_blob": "454c5303366c33690427469821eea015eec4168c",
+      "development_blob": "3b2311ee907ced803b5d5894866fcdb577ed8be1"
     },
     {
       "path": "custom_components/audiconnect/translations/fi.json",
@@ -163,7 +164,7 @@
     {
       "path": "custom_components/audiconnect/translations/fr.json",
       "upstream_blob": "0a282e073671f34cea7d2002c5865b2a585a4855",
-      "development_blob": "0d6b1bf529a613cf50dde35cd7b0c33149aa0278"
+      "development_blob": "479ec508d08b1315e37a6379a209546b8b644c31"
     },
     {
       "path": "custom_components/audiconnect/translations/nb.json",
@@ -173,7 +174,7 @@
     {
       "path": "custom_components/audiconnect/translations/nl.json",
       "upstream_blob": "125b1002d7779c52500131af5d1e1e80ced6a7f4",
-      "development_blob": "a7ec8e3a5d10831aa25ae1b5301fcfa5fcf04e25"
+      "development_blob": "96661a879522e87fd8d110da4d35cfeac6309fc6"
     },
     {
       "path": "custom_components/audiconnect/translations/pt-BR.json",

@@ -147,6 +147,13 @@ async def build(engine: Any, car: Any, mode: str, params: dict) -> Any:
             or active_id != car.active_charging_profile_id
         ):
             raise ValueError("Audi charging location changed; no mutation sent")
+        if (
+            not current_mode
+            and "profile_id" not in params
+            and car.active_charging_profile_id is not None
+            and car.active_charging_profile_id != active_id
+        ):
+            raise ValueError("Audi charging location changed; no mutation sent")
         profile = unique_charging_profile(current.get("profiles"), ident)
         if profile is None:
             raise ValueError("Audi charging profile not found or ambiguous")

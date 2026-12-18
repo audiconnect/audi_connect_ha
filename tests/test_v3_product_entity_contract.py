@@ -60,7 +60,6 @@ def test_product_contract_covers_v2_plus_only_deliberate_extensions():
         "binary_sensor.integration_problem",
         "binary_sensor.safelock_active",
         "sensor.charge_power_limitation_reason",
-        "select.location_charging_current",
         "sensor.door_status",
         "sensor.window_status",
         "sensor.parked_in",

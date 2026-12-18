@@ -114,7 +114,20 @@ def eligible_operation(car, auth, capability, aspect, *, profile=None):
 
     def readable(key):
         row = car.readings.get(key, {})
-        return row.get("value") is not None and row.get("family") != "eu_data_act"
+        return (
+            row.get("value") is not None
+            and row.get("family") != "eu_data_act"
+            and row.get("status") != "invalid_value"
+        )
+
+    def cabin_climate_readable():
+        row = car.readings.get("climatisationState", {})
+        return (
+            car.climate_state is not None
+            and row.get("family") != "eu_data_act"
+            and row.get("status") != "invalid_value"
+            and ".auxiliaryHeatingStatus." not in (row.get("path") or "")
+        )
 
     if not auth.uses_auth0:
         if capability == "access" and aspect in ("lock", "unlock"):
@@ -128,11 +141,7 @@ def eligible_operation(car, auth, capability, aspect, *, profile=None):
             and aspect in ("start", "start_with_settings", "stop")
             and (not car.legacy_cariad or car.legacy_api_level != 1)
         ):
-            if (
-                car.climate_state is not None
-                and car.readings.get("climatisationState", {}).get("family")
-                != "eu_data_act"
-            ):
+            if cabin_climate_readable():
                 return "mbb.climate.stop" if aspect == "stop" else "mbb.climate.start"
             return None
         if not car.legacy_cariad or (capability == "remote" and aspect == "wake"):
@@ -178,10 +187,7 @@ def eligible_operation(car, auth, capability, aspect, *, profile=None):
             ):
                 return "cariad.climate." + aspect
         elif supports("climatisation") or (
-            car.climate_state is not None
-            and car.readings.get("climatisationState", {}).get("family")
-            != "eu_data_act"
-            and "climatisation" not in impaired
+            cabin_climate_readable() and "climatisation" not in impaired
         ):
             return {
                 "start": "cariad.climate.start.stored",

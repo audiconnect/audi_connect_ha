@@ -162,9 +162,9 @@ def _timer(row):
             "climatisation": _boolean(row.get("climatisation")),
         }
     )
-    if isinstance(row.get("preferredChargingTimes"), list):
-        result["preferred_charging_times"] = _array(
-            row["preferredChargingTimes"], _preferred_window, 12, unordered_ids=True
+    if "preferredChargingTimes" in row:
+        result["preferred_charging_times"] = _schedule_array(
+            row["preferredChargingTimes"], _preferred_window, 12
         )
     if isinstance(single, dict):
         result.update(
@@ -377,7 +377,11 @@ def _array(rows, normalizer, limit, *, unordered_ids=False):
         # Timer IDs identify schedules, not their position in the response.
         # Only normalize complete, uniquely identified lists.
         ids = [row.get("id") for row in items]
-        if None not in ids and len(set(ids)) == len(ids):
+        known_ids = [ident for ident in ids if ident is not None]
+        if len(set(known_ids)) != len(known_ids):
+            # Duplicate explicit IDs are ambiguous, not independent schedules.
+            complete = False
+        elif None not in ids:
             items.sort(key=lambda row: (type(row["id"]).__name__, row["id"]))
     return {
         "items": items,
@@ -385,6 +389,20 @@ def _array(rows, normalizer, limit, *, unordered_ids=False):
         "normalized_count": len(items),
         "truncated": len(rows) > limit,
         "all_items_recognized": complete,
+    }
+
+
+def _schedule_array(rows, normalizer, limit):
+    """Distinguish a malformed supplied schedule from an empty or omitted one."""
+    data = _array(rows, normalizer, limit, unordered_ids=True)
+    if data is not None:
+        return data
+    return {
+        "items": [],
+        "received_count": 0,
+        "normalized_count": 0,
+        "truncated": False,
+        "all_items_recognized": False,
     }
 
 
@@ -442,11 +460,11 @@ def observe_structured(
     ):
         block = read_json_path(payload, path)
         if isinstance(block, dict) and field in block:
-            data = _array(
-                block.get(field), normalizer, limit, unordered_ids=normalizer is _timer
-            )
-            if data is not None and normalizer is _timer:
+            if normalizer is _timer:
+                data = _schedule_array(block[field], normalizer, limit)
                 data["vehicle_time"] = _zoned_datetime(block.get("timeInCar"))
+            else:
+                data = _array(block[field], normalizer, limit)
             put(
                 key,
                 data,

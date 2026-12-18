@@ -280,14 +280,27 @@ def observe_derived(
     if isinstance(auxiliary, dict):
         stamp = auxiliary.get("carCapturedTimestamp")
         state = auxiliary.get("climatisationState")
-        if isinstance(state, str):
-            state = state.strip().lower()
+        if "climatisationState" in auxiliary:
+            state = state.strip().lower() if isinstance(state, str) else None
             active = (
                 True
                 if state in ("heating", "on", "active")
                 else (False if state in ("off", "inactive", "stopped") else None)
             )
-            record("preheater_active", active, stamp, "climatisation", path)
+            if active is None:
+                record_invalid_observation(
+                    car,
+                    "preheater_active",
+                    stamp,
+                    observed_at,
+                    path,
+                    "climatisation",
+                    "unknown_auxiliary_heating_state",
+                    profile=profile,
+                    operation=operation,
+                )
+            else:
+                record("preheater_active", active, stamp, "climatisation", path)
         for ident, field in (
             ("preheater_duration", "climatisationDuration"),
             ("preheater_remaining", "remainingClimateTime"),
@@ -517,7 +530,9 @@ def observe_derived(
         )
     path = "chargingProfiles.chargingProfilesStatus.value"
     block = read_json_path(payload, path)
-    if isinstance(block, dict) and isinstance(block.get("profiles"), list):
+    if isinstance(block, dict) and "profiles" in block:
+        raw_profiles = block["profiles"]
+        complete = isinstance(raw_profiles, list) and len(raw_profiles) <= 30
         captured = block.get("carCapturedTimestamp")
         if _valid_capture(captured, observed_at) is None:
             captured = None
@@ -582,32 +597,47 @@ def observe_derived(
                     if isinstance(x.get("preferredChargingTimes"), list)
                     else [],
                 )
-                for x in block["profiles"][:30]
+                for x in (raw_profiles if complete else [])
                 if isinstance(x, dict) and type(x.get("id")) is int
             ]
             active_id = block.get("vehiclePositionedInProfileID")
             next_timer = block.get("nextChargingTimer")
-            record(
-                "charging_profile_context_detail",
-                {
-                    "profiles": profiles,
-                    "active_profile_id": active_id if type(active_id) is int else None,
-                    "vehicle_time": _zoned_datetime(block.get("timeInCar")),
-                    "next_charging_timer": {
-                        "id": next_timer.get("id")
-                        if type(next_timer.get("id")) is int
+            if not complete:
+                record_invalid_observation(
+                    car,
+                    "charging_profile_context_detail",
+                    captured,
+                    observed_at,
+                    path,
+                    "chargingProfiles",
+                    "invalid_charging_profile_list",
+                    profile=profile,
+                    operation=operation,
+                )
+            else:
+                record(
+                    "charging_profile_context_detail",
+                    {
+                        "profiles": profiles,
+                        "active_profile_id": active_id
+                        if type(active_id) is int
                         else None,
-                        "target_soc_reachable": _boolean(
-                            next_timer.get("targetSOCreachable")
-                        ),
-                    }
-                    if isinstance(next_timer, dict)
-                    else None,
-                },
-                captured,
-                "chargingProfiles",
-                path,
-            )
+                        "vehicle_time": _zoned_datetime(block.get("timeInCar")),
+                        "next_charging_timer": {
+                            "id": next_timer.get("id")
+                            if type(next_timer.get("id")) is int
+                            else None,
+                            "target_soc_reachable": _boolean(
+                                next_timer.get("targetSOCreachable")
+                            ),
+                        }
+                        if isinstance(next_timer, dict)
+                        else None,
+                    },
+                    captured,
+                    "chargingProfiles",
+                    path,
+                )
             selected = car.readings.get("charging_profile_context_detail", {})
             snapshot = selected.get("value") or {}
             car.charging_profiles = snapshot.get("profiles", [])

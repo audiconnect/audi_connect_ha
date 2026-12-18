@@ -423,3 +423,41 @@ def test_generic_audi_tyre_warning_is_positive_evidence_not_health_claim():
         evidence = service.extra_state_attributes["health_warning_evidence"]
         assert evidence["data"]["tyre_warning_reported"] is expected
         assert evidence["vehicle_captured"] == stamp.isoformat()
+
+
+def test_warning_lights_reuses_health_evidence_and_does_not_invent_zero():
+    from custom_components.audiconnect.v3.entities import V3WarningLightsSensor
+    from custom_components.audiconnect.v3.structured_details import observe_structured
+
+    car, co, now = context()
+    sensor = V3WarningLightsSensor(co, car)
+    assert sensor.unique_id == VIN.lower() + "_sensor_warning_lights"
+    assert sensor.native_value is None
+
+    def observe(value, seconds):
+        stamp = now + timedelta(seconds=seconds)
+        observe_structured(
+            car,
+            {
+                "vehicleHealthWarnings": {
+                    "warningLights": {
+                        "value": {**value, "carCapturedTimestamp": stamp.isoformat()}
+                    }
+                }
+            },
+            stamp,
+            _accept_observation,
+        )
+
+    observe({"warningLights": [{"text": "Test warning", "icon": "encoded-icon"}]}, 0)
+    assert sensor.native_value == 1
+    assert sensor.extra_state_attributes["texts"] == ["Test warning"]
+    assert sensor.extra_state_attributes["warnings"] == [{"text": "Test warning"}]
+    observe_structured(car, {}, now + timedelta(seconds=1), _accept_observation)
+    assert sensor.native_value == 1
+    observe({"warningLights": []}, 2)
+    assert sensor.native_value == 0
+    assert sensor.extra_state_attributes["warnings"] == []
+    observe({}, 3)
+    assert sensor.native_value is None
+    assert not sensor.available

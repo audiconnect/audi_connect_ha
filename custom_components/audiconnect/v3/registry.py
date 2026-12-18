@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from uuid import UUID
 from dataclasses import dataclass
 from functools import lru_cache
@@ -23,6 +24,62 @@ _ALLOWED_METHODS = frozenset({"GET", "POST", "PUT"})
 MANUAL_FAMILY = "ownersmanual"
 MANUAL_ENTRY_OPERATION = "ownersmanual.session.entry"
 MANUAL_ENTRY_PATH = "/web/rdw/start"
+
+# Data Act 2.0 uses indexed field names. Keep these read-only and separate
+# from the exact UUID/name contract for legacy scalar mappings.
+DATA_ACT_INDEXED_PREFIX = "data_act_indexed."
+_INDEX = re.compile(r"(?<=\.)index_(0|[1-9][0-9]?)(?=\.|$)")
+_INDEXED_PATTERN = re.compile(r"[a-z][a-z0-9_]*(?:\.(?:[a-z][a-z0-9_]*|\[\*\]))+")
+
+
+def normalize_data_act_field(field: str) -> str:
+    """Canonical spelling also accepted by the existing safe schema inventory."""
+    field = re.sub(r"\.?\[(0|[1-9][0-9]?)\]", r".index_\1", field)
+    return re.sub(r"\.(0|[1-9][0-9]?)(?=\.|$)", r".index_\1", field)
+
+
+def data_act_mapping(family, key, field):
+    """Match exact legacy identities, or an explicitly reviewed indexed path.
+
+    Indexed UUIDs are not assumed to be globally stable per array slot. Only
+    known paths of an authorized dataset may become read-only detail values.
+    """
+    if not isinstance(key, str) or not isinstance(field, str):
+        return None, None
+    mapping = family.get("observations", {}).get(key)
+    if mapping is not None:
+        if mapping["field"] == field:
+            return mapping, mapping["attribute"]
+        # A known scalar UUID cannot be repurposed as an indexed field.
+        return None, None
+    try:
+        if str(UUID(key)) != key:
+            return None, None
+    except ValueError:
+        return None, None
+    if len(field) > 160:
+        return None, None
+    name = normalize_data_act_field(field)
+    indices = _INDEX.findall(name)
+    if not 1 <= len(indices) <= 2 or any(int(i) > 31 for i in indices):
+        return None, None
+    # The documented profiles have at most five slots. Allow eight; nested
+    # timer/window slots are independently bounded, not treated as actual IDs.
+    if name.startswith("profile_state_report.") and int(indices[0]) > 7:
+        return None, None
+    pattern = _INDEX.sub("[*]", name)
+    indexed = family.get("indexed_observations", {})
+    mapping = indexed.get(pattern)
+    if not mapping:
+        return None, None
+    # Known dictionary UUIDs corroborate a field pattern, not a physical slot.
+    # An unlisted UUID may still describe a new indexed export; a known UUID
+    # contradicting its declared field must never acquire a different meaning.
+    if key not in mapping.get("known_keys", ()) and any(
+        key in other.get("known_keys", ()) for other in indexed.values()
+    ):
+        return None, None
+    return {**mapping, "detail": True, "indexed": True}, DATA_ACT_INDEXED_PREFIX + name
 
 
 @lru_cache(maxsize=1)
@@ -190,6 +247,16 @@ class CapabilityRegistry:
         for family_id, definition in self.families.items():
             if "observations" in definition:
                 self._validate_observations(definition["observations"])
+            if "indexed_observations" in definition:
+                self._validate_observations(
+                    definition["indexed_observations"], indexed=True
+                )
+                known_keys = set(definition.get("observations", {}))
+                for mapping in definition["indexed_observations"].values():
+                    for key in mapping.get("known_keys", ()):
+                        if key in known_keys:
+                            raise RegistryError("Ambiguous observation UUID")
+                        known_keys.add(key)
             mappings = definition.get("identity_mappings", {})
             if not isinstance(mappings, dict):
                 raise RegistryError("Invalid identity mappings")
@@ -329,7 +396,7 @@ class CapabilityRegistry:
                         except KeyError as exc:
                             raise RegistryError("Unknown discovery parameter") from exc
 
-    def _validate_observations(self, mappings):
+    def _validate_observations(self, mappings, *, indexed=False):
         """Validate declarative read-only source mappings before runtime use."""
         from .historical_catalog import ATTRIBUTES
 
@@ -339,10 +406,28 @@ class CapabilityRegistry:
         if not isinstance(mappings, dict):
             raise RegistryError("Invalid observation mappings")
         for key, mapping in mappings.items():
-            try:
-                valid_key = isinstance(key, str) and str(UUID(key)) == key
-            except ValueError:
-                valid_key = False
+            if indexed:
+                valid_key = (
+                    isinstance(key, str)
+                    and bool(_INDEXED_PATTERN.fullmatch(key))
+                    and 1 <= key.count("[*]") <= 2
+                )
+                if isinstance(mapping, dict):
+                    if set(mapping) & {"field", "attribute", "detail"}:
+                        raise RegistryError(
+                            "Indexed observations are read-only details"
+                        )
+                    mapping = {
+                        **mapping,
+                        "field": key,
+                        "attribute": DATA_ACT_INDEXED_PREFIX + key,
+                        "detail": True,
+                    }
+            else:
+                try:
+                    valid_key = isinstance(key, str) and str(UUID(key)) == key
+                except ValueError:
+                    valid_key = False
             if not valid_key or not isinstance(mapping, dict):
                 raise RegistryError("Invalid observation key or mapping")
             ident = mapping.get("attribute")
@@ -378,11 +463,42 @@ class CapabilityRegistry:
                     "offset",
                     "presence",
                     "token",
+                    "clock",
+                    "utc_datetime",
+                    "integer",
+                    "known_keys",
                 }
+            ) or (
+                set(mapping) & {"clock", "utc_datetime", "integer", "known_keys"}
+                and not indexed
             ):
                 raise RegistryError("Invalid observation destination")
+            if "known_keys" in mapping:
+                keys = mapping["known_keys"]
+                try:
+                    valid_keys = (
+                        isinstance(keys, list)
+                        and 0 < len(keys) <= 64
+                        and all(
+                            isinstance(key, str) and str(UUID(key)) == key
+                            for key in keys
+                        )
+                        and len(set(keys)) == len(keys)
+                    )
+                except ValueError:
+                    valid_keys = False
+                if not valid_keys:
+                    raise RegistryError("Invalid indexed observation UUIDs")
             modes = sum(
-                name in mapping for name in ("values", "min", "presence", "token")
+                name in mapping
+                for name in (
+                    "values",
+                    "min",
+                    "presence",
+                    "token",
+                    "clock",
+                    "utc_datetime",
+                )
             )
             if modes != 1:
                 raise RegistryError("Ambiguous observation conversion")
@@ -411,8 +527,16 @@ class CapabilityRegistry:
                     )
                 ):
                     raise RegistryError("Invalid observation numeric conversion")
-            elif mapping.get("presence", mapping.get("token")) is not True:
+            elif any(
+                mapping[name] is not True
+                for name in ("presence", "token", "clock", "utc_datetime")
+                if name in mapping
+            ):
                 raise RegistryError("Invalid observation conversion flag")
+            if "integer" in mapping and (
+                "min" not in mapping or mapping["integer"] is not True
+            ):
+                raise RegistryError("Invalid integer observation conversion")
             if "min" not in mapping and set(mapping) & {"max", "scale", "offset"}:
                 raise RegistryError("Unexpected observation numeric conversion")
 

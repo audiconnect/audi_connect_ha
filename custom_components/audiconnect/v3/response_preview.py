@@ -17,6 +17,16 @@ _SENSITIVE = re.compile(
 )
 _VIN = re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b", re.IGNORECASE)
 _EMAIL = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+_COORDINATE_FIELD = re.compile(
+    r"latitude|longitude|altitude|heading|(?:^|\.)(?:lat|lon|lng)(?:\.|$)",
+    re.IGNORECASE,
+)
+
+
+def _coordinate_value_row(row: dict) -> bool:
+    """Identify a Data Act value by its accompanying field name."""
+    field = row.get("dataFieldName")
+    return isinstance(field, str) and bool(_COORDINATE_FIELD.search(field))
 
 
 def safe_response_preview(
@@ -29,6 +39,7 @@ def safe_response_preview(
             return "[nested content omitted]"
         if isinstance(value, dict):
             clean = {}
+            coordinate_row = _coordinate_value_row(value)
             for index, (key, child) in enumerate(value.items()):
                 if index >= 25:
                     clean["[more fields omitted]"] = True
@@ -41,7 +52,13 @@ def safe_response_preview(
                 ):
                     continue
                 clean[name] = (
-                    "[redacted]" if _SENSITIVE.search(name) else visit(child, depth + 1)
+                    "[redacted]"
+                    if (
+                        _SENSITIVE.search(name)
+                        or _COORDINATE_FIELD.search(name)
+                        or (coordinate_row and name == "value")
+                    )
+                    else visit(child, depth + 1)
                 )
             return clean
         if isinstance(value, list):
@@ -324,7 +341,7 @@ def engineering_response(
             return "{SECRET}"
         if _PERSON_KEY.search(key):
             return "{PERSONAL}"
-        if _LOCATION_KEY.search(key):
+        if _LOCATION_KEY.search(key) or _COORDINATE_FIELD.search(key):
             return "{LOCATION}"
         if _IDENTIFIER_KEY.search(key):
             return "{ID}"
@@ -348,6 +365,7 @@ def engineering_response(
             return "[TRUNCATED]"
         if isinstance(value, dict):
             result = {}
+            coordinate_row = _coordinate_value_row(value)
             consume({})
             for key, child in value.items():
                 original = str(key)
@@ -356,7 +374,11 @@ def engineering_response(
                     truncated = True
                     result["[TRUNCATED]"] = True
                     break
-                marker = mask_for(original)
+                marker = (
+                    "{LOCATION}"
+                    if coordinate_row and original == "value"
+                    else mask_for(original)
+                )
                 if marker is not None:
                     if not consume(marker):
                         result["[TRUNCATED]"] = True

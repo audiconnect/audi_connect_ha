@@ -2531,9 +2531,16 @@ class AudiVehiclePanel extends HTMLElement {
         // These native entities project the same canonical detail, not separate sources.
         const envelope = keys
           .map((key) => this.reading(key)?.attributes?.[detail])
-          .find((value) => Array.isArray(value?.data?.items));
+          .find(
+            (value) =>
+              Array.isArray(value?.data?.items) ||
+              value?.verification === "invalid_value",
+          );
         if (!envelope) return "";
-        const content = envelope.data.items
+        const invalid = envelope.verification === "invalid_value";
+        const data = envelope.data || {};
+        const items = invalid ? [] : data.items || [];
+        const content = items
           .map((timer) => {
             const time =
               timer.departure_datetime_local ||
@@ -2640,13 +2647,15 @@ class AudiVehiclePanel extends HTMLElement {
             "<p>" +
               esc(
                 this.tr(
-                  envelope.data.received_count > 0
+                  invalid ||
+                    data.all_items_recognized === false ||
+                    data.received_count > 0
                     ? "Schedules were returned but could not be interpreted."
                     : "No schedules reported in this response.",
                 ),
               ) +
               "</p>") +
-          (content && envelope.data.all_items_recognized === false
+          (content && data.all_items_recognized === false
             ? '<p class="muted">' +
               esc(this.tr("Some schedule details could not be interpreted.")) +
               "</p>"
@@ -2655,6 +2664,120 @@ class AudiVehiclePanel extends HTMLElement {
         );
       })
       .join("");
+  }
+  dataActDetailsHTML() {
+    // Presentation only: each field retains its own capture and validation.
+    // Report slot numbers are not physical profile or timer identities.
+    const state = this.reading("sensor.data_act_status");
+    if (
+      !state ||
+      [
+        "not_configured",
+        "credentials_required",
+        "authorization_required",
+        "vehicle_access_denied",
+        "subscription_unavailable",
+      ].includes(state.state)
+    )
+      return "";
+    const attrs = state.attributes || {};
+    const renderValue = (sample, unit = "") => {
+      if (
+        sample?.status === "invalid_value" ||
+        sample?.value == null ||
+        !["string", "number", "boolean"].includes(typeof sample.value)
+      )
+        return this.tr("Unknown");
+      if (typeof sample.value === "boolean")
+        return this.tr(sample.value ? "Enabled" : "Disabled");
+      return (
+        (typeof sample.value === "number"
+          ? this.formatMeasurement(sample.value)
+          : sample.value.replace(/_/g, " ")) + unit
+      );
+    };
+    const field = (label, sample, unit = "") => {
+      const stamp = Date.parse(sample?.captured);
+      return (
+        '<div class="status-row"><span>' +
+        esc(label) +
+        "<small>" +
+        esc(
+          Number.isFinite(stamp)
+            ? new Date(stamp).toLocaleString(this._hass?.language)
+            : this.tr("Capture time unknown"),
+        ) +
+        '</small></span><span class="status-value">' +
+        esc(renderValue(sample, unit)) +
+        "</span></div>"
+      );
+    };
+    let content = "";
+    let heading = "";
+    if (this.tab === "Charging") {
+      heading = "Data Act charging observations";
+      const fields = Object.entries(attrs.indexed_observations || {}).filter(
+        ([key]) =>
+          /^(profile_state_report\.profiles\.index_\d+\.|timers\.index_\d+\.)/.test(
+            key,
+          ),
+      );
+      content = fields
+        .map(([key, sample]) => {
+          const label = key
+            .replace("profile_state_report.profiles.", "profile ")
+            .replaceAll("preferred_charging_times.", "charging window ")
+            .replaceAll("profile_options.", "options ")
+            .replaceAll("timers.", "timer ")
+            .replace(
+              /index_(\d+)\./g,
+              (_, id) => this.tr("Report slot") + " " + id + " · ",
+            )
+            .replaceAll(".", " ")
+            .replaceAll("_", " ");
+          const unit = /\.(minimum_soc|target_soc)$/.test(key) ? "%" : "";
+          return field(label, sample, unit);
+        })
+        .join("");
+    } else if (this.tab === "Trips & Consumption") {
+      heading = "Data Act consumption bands";
+      content = Object.entries(attrs.consumption_bands || {})
+        .filter(([id]) => /^\d+$/.test(id))
+        .map(([id, sample]) =>
+          field(
+            this.tr("Reported band") +
+              " " +
+              id +
+              (sample?.value_type
+                ? " · " +
+                  String(sample.value_type).replace(
+                    "CONSUMPTION_VALUE_TYPE_",
+                    "",
+                  )
+                : ""),
+            sample,
+          ),
+        )
+        .join("");
+    }
+    if (!content) return "";
+    return (
+      '<section class="status-card"><details data-disclosure="data-act-details"><summary>' +
+      esc(this.tr(heading)) +
+      '</summary><p class="muted">' +
+      esc(this.tr("Read-only Data Act observations")) +
+      " · " +
+      esc(
+        this.tr(
+          this.tab === "Charging"
+            ? "Report slots are not profile or timer IDs."
+            : "Consumption unit not reported.",
+        ),
+      ) +
+      "</p>" +
+      content +
+      "</details></section>"
+    );
   }
   locationHTML(rows = [], used = new Set()) {
     const row = this.row("device_tracker.position");
@@ -2730,12 +2853,14 @@ class AudiVehiclePanel extends HTMLElement {
       let card;
       try {
         card = helpers?.createCardElement?.(config);
+        // Some HA frontends resolve a built-in card asynchronously.
+        if (typeof card?.then === "function") card = await card;
       } catch {
         // Reuse the registered native card, if available.
       }
       if (card?.localName === "hui-error-card") card = undefined;
       if (
-        card?.localName === "hui-map-card" &&
+        (card?.localName === "hui-map-card" || (!card && helpers)) &&
         !customElements.get("hui-map-card")
       ) {
         // HA lazy-loads built-in cards. Assigning hass before the element is
@@ -3507,6 +3632,8 @@ class AudiVehiclePanel extends HTMLElement {
       if (this.tab === "Trips & Consumption") body += this.archiveHTML();
       if (this.tab === "Charging" || this.tab === "Climate")
         body += this.timersHTML();
+      if (this.tab === "Charging" || this.tab === "Trips & Consumption")
+        body += this.dataActDetailsHTML();
       if (this.tab === "Service & Health")
         body +=
           this.healthHTML() + this.serviceHTML() + this.officialDocuments(true);

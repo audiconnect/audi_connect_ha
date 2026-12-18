@@ -1614,3 +1614,98 @@ test("last trip uses one native summary in journey order with localized units", 
   assert.equal(used.size, rows.length);
   assert.equal(calls.length, 0);
 });
+
+test("invalid or conflicting timer observations remain visible, never empty valid schedules", () => {
+  const { panel, calls } = fixture();
+  panel.current().entities.push({
+    key: "sensor.charging_state",
+    entity_id: "sensor.charge",
+    name: "Charging",
+    control: false,
+  });
+  const state = {
+    state: "ready",
+    attributes: {
+      charging_timers: {
+        data: null,
+        verification: "invalid_value",
+        vehicle_freshness: "unknown",
+      },
+    },
+  };
+  panel._hass.states["sensor.charge"] = state;
+  panel.tab = "Charging";
+  assert.match(panel.timersHTML(), /Charging schedules/);
+  assert.match(
+    panel.timersHTML(),
+    /Schedules were returned but could not be interpreted/,
+  );
+  assert.doesNotMatch(panel.timersHTML(), /No schedules reported/);
+  state.attributes.charging_timers = {
+    data: { items: [], received_count: 0, all_items_recognized: false },
+  };
+  assert.doesNotMatch(panel.timersHTML(), /No schedules reported/);
+  state.attributes.charging_timers.data.all_items_recognized = true;
+  assert.match(panel.timersHTML(), /No schedules reported/);
+  assert.equal(calls.length, 0);
+});
+
+test("Data Act charging and consumption details stay read-only and preserve capture identity", () => {
+  const { panel, calls } = fixture();
+  panel.current().entities.push({
+    key: "sensor.data_act_status",
+    entity_id: "sensor.data_act",
+    name: "Data Act",
+    control: false,
+  });
+  const capture = "2026-12-15T08:30:00Z";
+  const attrs = {
+    indexed_observations: {
+      "profile_state_report.profiles.index_2.profile_id": {
+        value: 17,
+        captured: capture,
+      },
+      "profile_state_report.profiles.index_2.target_soc": {
+        value: 80,
+        captured: capture,
+      },
+      "profile_state_report.profiles.index_2.timers.index_0.activation_state": {
+        value: false,
+        captured: capture,
+      },
+      "timers.index_1.single.departure_date_time": {
+        value: "2027-01-03T07:30:00+00:00",
+        captured: null,
+      },
+      "doors.index_0.open": { value: true },
+    },
+    consumption_bands: {
+      7: {
+        value: 12.5,
+        value_type: "CONSUMPTION_VALUE_TYPE_REAL",
+        captured: capture,
+      },
+    },
+  };
+  panel._hass.states["sensor.data_act"] = {
+    state: "connected",
+    attributes: attrs,
+  };
+  panel.tab = "Charging";
+  let html = panel.dataActDetailsHTML();
+  assert.match(html, /Report slots are not profile or timer IDs/);
+  assert.match(html, /profile Report slot 2/);
+  assert.match(html, /80%/);
+  assert.match(html, /Disabled/);
+  assert.match(html, /Capture time unknown/);
+  assert.doesNotMatch(html, /doors|data-service|data-action/);
+  panel.tab = "Trips & Consumption";
+  html = panel.dataActDetailsHTML();
+  assert.match(html, /Reported band 7/);
+  assert.match(html, /12.5/);
+  assert.match(html, /Consumption unit not reported/);
+  assert.doesNotMatch(html, /kWh|L\/100 km/);
+  panel._hass.states["sensor.data_act"].state = "vehicle_access_denied";
+  assert.equal(panel.dataActDetailsHTML(), "");
+  assert.equal(calls.length, 0);
+});

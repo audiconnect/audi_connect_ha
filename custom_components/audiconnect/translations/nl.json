@@ -230,6 +230,9 @@
       "v3_charge_power_limitation_reason": {
         "name": "Reden beperking laadvermogen"
       },
+      "v3_warning_lights": {
+        "name": "Waarschuwingslampjes"
+      },
       "v3_last_update_time": {
         "name": "Laatste voertuigmeting"
       },

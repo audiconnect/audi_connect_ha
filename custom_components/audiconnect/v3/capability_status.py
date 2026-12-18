@@ -566,6 +566,11 @@ def family_discovery(vehicle, profile, rows, operations):
         for mapping in definition.get("observations", {}).values()
         if mapping.get("detail")
     }
+    detail_attributes.update(
+        ident
+        for ident, reading in vehicle.readings.items()
+        if reading.get("family") == "eu_data_act" and reading.get("detail")
+    )
     for ident in detail_attributes:
         if ident in vehicle.readings:
             canonical[ident] = {"status": vehicle.readings[ident]["status"]}
@@ -605,15 +610,23 @@ def family_discovery(vehicle, profile, rows, operations):
                         else mapping.get("attributes", [])
                     ),
                 }
-        declared = {
-            mapping["attribute"]
-            for op in sources
-            for mapping in op.get("mappings", [])
-            if mapping.get("attribute") in canonical
-        } | {
-            mapping["attribute"]
-            for mapping in definition.get("observations", {}).values()
-        }
+        declared = (
+            {
+                mapping["attribute"]
+                for op in sources
+                for mapping in op.get("mappings", [])
+                if mapping.get("attribute") in canonical
+            }
+            | {
+                mapping["attribute"]
+                for mapping in definition.get("observations", {}).values()
+            }
+            | {
+                ident
+                for ident in detail_attributes
+                if family in getattr(vehicle, "family_readings", {}).get(ident, {})
+            }
+        )
         observations = []
         for ident, row in canonical.items():
             selected = attribute_reading(vehicle, ident)

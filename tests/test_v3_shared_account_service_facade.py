@@ -181,3 +181,60 @@ def test_optional_family_token_does_not_require_account_reauthentication():
     with pytest.raises(FamilyAuthUnavailable):
         auth.access_token("graphql")
     assert auth.access_token("cariad") == "shared"
+
+
+def test_primary_read_rejection_requests_one_shared_renewal_without_replay():
+    connection = AudiConnectAccount(Mock(), "DE", None, 0, refresh_token="old-token")
+    service = connection.authentication_service
+    service._uses_auth0 = True
+    service.login_with_refresh_token = AsyncMock(return_value="old-token")
+    service.refresh_token_if_necessary = AsyncMock(return_value=False)
+    service.current_refresh_token = Mock(return_value="new-token")
+    persist = Mock()
+    connection.set_refresh_token_listener(persist)
+    auth = V3Auth(
+        SimpleNamespace(),
+        SimpleNamespace(data={"region": "DE"}),
+        shared_account=SimpleNamespace(connection=connection),
+    )
+
+    async def exercise():
+        await auth.ensure_ready()
+        generation = auth.session_generation
+        for family, method, status, preparation in (
+            ("graphql", "POST", 401, False),
+            ("mbb", "GET", 401, False),
+            ("cariad", "GET", 403, False),
+            ("cariad", "POST", 401, False),
+            ("cariad", "GET", 401, True),
+        ):
+            auth.note_native_read_rejection(
+                family,
+                method,
+                status,
+                generation,
+                command_preparation=preparation,
+            )
+        await auth.ensure_ready()
+        assert not service.refresh_token_if_necessary.await_args.kwargs
+        service.refresh_token_if_necessary.return_value = True
+        auth.note_native_read_rejection("cariad", "GET", 401, generation)
+        auth.note_native_read_rejection("cariad", "GET", 401, generation)
+        await auth.ensure_ready()
+        assert service.refresh_token_if_necessary.await_args.kwargs == {"force": True}
+        assert connection.refresh_token == "new-token"
+        persist.assert_called_once_with("new-token")
+        service.refresh_token_if_necessary.return_value = False
+        auth.note_native_read_rejection("cariad", "GET", 401, auth.session_generation)
+        await auth.ensure_ready()
+        assert not service.refresh_token_if_necessary.await_args.kwargs
+        assert (
+            sum(
+                call.kwargs.get("force") is True
+                for call in service.refresh_token_if_necessary.await_args_list
+            )
+            == 1
+        )
+        service.login_with_refresh_token.assert_awaited_once()
+
+    asyncio.run(exercise())

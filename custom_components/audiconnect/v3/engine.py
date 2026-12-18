@@ -134,6 +134,7 @@ class V3Engine:
             notify=self._notify_discovery_change,
             apply_identity=self._apply_identity_candidate,
             observe_native_requests=self.commands.reconcile_native_requests,
+            family_auth_unavailable=self.health.family_auth_unavailable,
         )
 
     @property
@@ -471,7 +472,12 @@ class V3Engine:
         if fresh or identity_changed:
             await self.storage.async_save(self.profiles)
         image_reader = getattr(self.transport, "discover_vehicle_images", None)
-        targets = {key: car for key, car in fresh.items() if not car.image_url}
+        targets = {
+            key: car
+            for key, car in known.items()
+            if not car.image_url
+            and capture_identity(car, retain_model=True).get("model")
+        }
         if targets and not garage and image_reader is not None:
             try:
                 async with asyncio.timeout(8):
@@ -488,7 +494,9 @@ class V3Engine:
                     if url:
                         car.image_url = url
                         car.image_status = "observed"
-                        self.profiles[key].manufacturer_identity = capture_identity(car)
+                        self.profiles[key].manufacturer_identity = capture_identity(
+                            car, retain_model=True
+                        )
                         changed = True
                     else:
                         car.image_status = "not_observed"

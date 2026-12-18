@@ -40,7 +40,7 @@ from .command_readback import (
     configure_readback,
     configure_discovery_readback,
     reconcile_readback,
-    reconcile_access_mismatch,
+    reconcile_readback_mismatch,
     observe_command_response,
     latest_readback_command,
     follow_up_refresh_allowed,
@@ -340,7 +340,7 @@ class CommandEngine:
                     record
                     and (
                         reconcile_readback(record, car, registry=profile.registry)
-                        or reconcile_access_mismatch(
+                        or reconcile_readback_mismatch(
                             record, car, registry=profile.registry
                         )
                     )
@@ -841,8 +841,13 @@ class CommandEngine:
         deadline = time.monotonic() + window
         # A longer selected window spreads the existing request budget; it
         # does not authorize more polls or make the selected delay shorter.
-        if max_polls > 0:
-            interval = max(interval, window / max_polls)
+        # Observe already delivered status during the longer spacing between
+        # requests as well. A 90-second cloud interval must not miss the
+        # existing 60-second capture eligibility window.
+        local_interval = max(1, min(interval, 30))
+        request_interval = (
+            max(interval, window / max_polls) if max_polls > 0 else interval
+        )
         for attempt in range(max_polls):
             if not current():
                 return None, "superseded_or_disabled"
@@ -873,8 +878,21 @@ class CommandEngine:
                 record.action,
                 attempt + 1,
             )
-            if attempt + 1 < max_polls:
-                await asyncio.sleep(min(interval, max(0, deadline - time.monotonic())))
+            # No extra cloud traffic: read only the canonical in-memory status.
+            # Keep checking through the final interval, including after the
+            # last allowed cloud request, until the same absolute deadline.
+            remaining = min(request_interval, max(0, deadline - time.monotonic()))
+            while remaining > 0:
+                delay = min(local_interval, remaining)
+                await asyncio.sleep(delay)
+                remaining -= delay
+                if not current():
+                    return None, "superseded_or_disabled"
+                if time.monotonic() >= deadline:
+                    break
+                value = readback()
+                if value is not None:
+                    return value, "fresh_native_capture"
         return None, "fresh_capture_unavailable"
 
     async def verify_recovery_attempt(self, car, profile, root, record, refresh):
@@ -1089,7 +1107,17 @@ class CommandEngine:
                 operation_revision=operation_revision(p.registry.operations[ident]),
                 parent_command_id=_retry_of.command_id if _retry_of else _follow_up_to,
             )
-            configure_readback(record, params)
+            # The preparation GET selected the immutable profile actually
+            # being written. Never correlate with a later active location.
+            readback_params = params
+            if (capability, aspect) == ("charging", "set_location_charge_target"):
+                body = prepared[1][3]
+                if isinstance(body, dict) and isinstance(body.get("profile"), dict):
+                    readback_params = {
+                        **(params or {}),
+                        "profile_id": body["profile"].get("id"),
+                    }
+            configure_readback(record, readback_params)
             with p.command_transaction():
                 p.track_command(record)
                 # No physical action until the pending record is durable.

@@ -534,3 +534,16 @@ def test_identity_auth_evidence_missing_or_malformed_claims_remain_unknown(token
     assert evidence["configured_client_match"] is None
     assert evidence["expiry"] == "unknown"
     assert evidence["claims_verified"] is False
+
+
+async def test_auth0_rejection_renewal_uses_existing_refresh_grant(service, api):
+    await service.login_with_refresh_token(f"{AUTH0_PREFIX}auth0-refresh-1")
+    api.calls.clear()
+    api.auth0_token_endpoint_response = dict(
+        AUTH0_TOKEN_OK, refresh_token="auth0-refresh-2"
+    )
+    assert not await service.refresh_token_if_necessary(0)
+    assert not api.calls
+    assert await service.refresh_token_if_necessary(0, force=True)
+    assert [call[1] for call in api.calls] == [AUTH0_TOKEN_ENDPOINT]
+    assert service.current_refresh_token() == f"{AUTH0_PREFIX}auth0-refresh-2"

@@ -282,3 +282,31 @@ async def test_garage_fallback_projects_identity_without_revoking_or_exposing_ot
     assert args[1:4] == (GARAGE_OPERATION, "cariad", "GET")
     assert "private" not in str(args[4].data) and OTHER not in str(args[4].data)
     transport.discover_vehicle_images.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_image_inventory_ignores_duplicate_vehicle_rows():
+    from unittest.mock import AsyncMock
+    from custom_components.audiconnect.v3.transport import V3Transport
+
+    transport = object.__new__(V3Transport)
+    url = "https://mediaservice.audi.com/render/example.png"
+    picture = {"renderPictures": [{"mediaType": "MYAPN8NB", "url": url}]}
+    transport.request = AsyncMock(
+        return_value=V3Response(
+            200,
+            {
+                "data": {
+                    "userVehicles": [
+                        {"vin": VIN, "vehicle": picture},
+                        {"vin": VIN.lower()},
+                        {"vin": VIN, "vehicle": picture},
+                        {"vin": OTHER, "vehicle": picture},
+                    ]
+                }
+            },
+            datetime.now(UTC),
+        )
+    )
+    assert await transport.discover_vehicle_images() == {OTHER.lower(): url}
+    transport.request.assert_awaited_once()

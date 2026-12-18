@@ -203,3 +203,17 @@ async def test_queued_lookup_does_not_send_or_publish_after_vehicle_changes(
     assert not engine._parking_address_cache
     assert engine.parking_address(car) is None
     engine._notify.assert_not_called()
+
+
+def test_equal_capture_cannot_replace_parked_position_with_other_coordinates():
+    from datetime import UTC, datetime, timedelta
+
+    from custom_components.audiconnect.v3.parking import keep_newest_position
+
+    now = datetime.now(UTC)
+    previous = {"latitude": 51.0, "longitude": 4.0, "timestamp": now.isoformat()}
+    assert keep_newest_position(previous, dict(previous), now)
+    incoming = {**previous, "longitude": 5.0}
+    assert not keep_newest_position(previous, incoming, now)
+    incoming["timestamp"] = (now + timedelta(seconds=1)).isoformat()
+    assert keep_newest_position(previous, incoming, now + timedelta(seconds=1))

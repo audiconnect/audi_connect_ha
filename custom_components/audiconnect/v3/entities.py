@@ -541,6 +541,8 @@ class V3ClimateEntity(V3BaseEntity, ClimateEntity):
 
 
 class V3HealthSensor(V3BaseEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"indexed_observations", "consumption_bands"})
+
     def __init__(self, coordinator, vehicle, kind):
         super().__init__(coordinator, vehicle)
         self.kind = kind
@@ -589,8 +591,13 @@ class V3HealthSensor(V3BaseEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         if self.kind == "data_act_status":
+            from .attribute_runtime import (
+                data_act_consumption_bands,
+                data_act_indexed_details,
+            )
+
             data = self._data_act()
-            return {
+            attrs = {
                 key: data[key]
                 for key in (
                     "result",
@@ -604,6 +611,21 @@ class V3HealthSensor(V3BaseEntity, SensorEntity):
                 )
                 if key in data
             }
+            # Do not project prior-session optional observations while the
+            # Status owner is withdrawing a revoked or disconnected source.
+            if not self.vehicle.inventory_present or data["connection_state"] in (
+                "not_configured",
+                "credentials_required",
+                "authorization_required",
+                "vehicle_access_denied",
+                "subscription_unavailable",
+            ):
+                return attrs
+            if indexed := data_act_indexed_details(self.vehicle):
+                attrs["indexed_observations"] = indexed
+            if bands := data_act_consumption_bands(self.vehicle):
+                attrs["consumption_bands"] = bands
+            return attrs
         data = self._health()
         attrs = {
             "cloud_poll_succeeded": data["cloud_poll_succeeded"],
@@ -816,6 +838,53 @@ class V3StatusSensor(V3BaseEntity, SensorEntity):
                 else None,
             }
         return {}
+
+
+class V3WarningLightsSensor(V3BaseEntity, SensorEntity):
+    """Project the existing bounded health evidence; no new read or state owner."""
+
+    entity_description = _product_description("sensor.warning_lights")
+    _attr_icon = "mdi:car-light-alert"
+    _unrecorded_attributes = frozenset({"warnings"})
+
+    def __init__(self, coordinator, vehicle):
+        super().__init__(coordinator, vehicle)
+        self._attr_unique_id = f"{vehicle.vin.lower()}_sensor_warning_lights"
+
+    def _warning_items(self):
+        row = self.vehicle.readings.get("health_warning_evidence_detail", {})
+        value = row.get("value")
+        if row.get("status") == "invalid_value" or not isinstance(value, dict):
+            return None
+        warnings = value.get("warnings")
+        if not isinstance(warnings, dict) or not warnings.get("all_items_recognized"):
+            return None
+        return warnings["items"]
+
+    @property
+    def native_value(self):
+        items = self._warning_items()
+        return len(items) if items is not None else None
+
+    @property
+    def available(self):
+        return getattr(self.vehicle, "inventory_present", True) and (
+            self.native_value is not None
+        )
+
+    @property
+    def extra_state_attributes(self):
+        items = self._warning_items()
+        row = self.vehicle.readings.get("health_warning_evidence_detail")
+        return {
+            **reading_freshness_attributes(row, allow_last_known=True),
+            "warnings": items,
+            "texts": (
+                [item["text"] for item in items if item.get("text")]
+                if items is not None
+                else None
+            ),
+        }
 
 
 class V3LocalServiceSensor(V3BaseEntity, SensorEntity):

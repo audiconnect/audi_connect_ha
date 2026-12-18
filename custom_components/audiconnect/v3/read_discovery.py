@@ -16,6 +16,7 @@ import re
 from typing import Any
 
 from .historical_catalog import V2_JOBS
+from .registry import data_act_mapping, normalize_data_act_field
 
 MAX_EXTRA_INITIAL_REQUESTS = 4
 MAX_EXTRA_PERIODIC_REQUESTS = 2
@@ -70,7 +71,7 @@ def record_data_act_fields(profile, payload, observed_at):
             truncated = True
             continue
         value_type = types.get(type(item.get("value")), "null")
-        path = "id_" + key.replace("-", "_") + "." + name
+        path = "id_" + key.replace("-", "_") + "." + normalize_data_act_field(name)
         row = {
             "path": path,
             "type": value_type,
@@ -108,13 +109,12 @@ def data_act_discovery(car, profile, *, include_fields=False):
     """One discovery projection; a known mapping is not proof of a valid value."""
     schema = getattr(profile, "job_schema", {}).get(DATA_ACT_DATASET, {})
     registry = profile.registry.families.get("eu_data_act", {})
-    mappings = registry.get("observations", {})
     rows = {}
     for field in schema.get("fields", []):
         raw_key, _, name = field["path"].partition(".")
         key = raw_key.removeprefix("id_").replace("_", "-")
-        mapping = mappings.get(key, {})
-        ident = mapping.get("attribute") if mapping.get("field") == name else None
+        mapping, ident = data_act_mapping(registry, key, name)
+        mapping = mapping or {}
         reading = (
             getattr(car, "family_readings", {}).get(ident, {}).get("eu_data_act", {})
         )

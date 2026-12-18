@@ -63,7 +63,19 @@ class VehicleDataResponse:
     def all_jobs_errored(self) -> bool:
         """True when the payload had error objects and nothing usable came out of
         it, so a transient CARIAD outage, not a car that's missing features (#793)."""
-        return self.error_count > 0 and not self.data_fields and not self.states
+        return self.error_count > 0 and not self.has_readings
+
+    @property
+    def has_readings(self) -> bool:
+        """Whether the payload carried anything that describes the car right now.
+
+        warningLights does not count. An empty ``{}`` is its normal value, so it
+        can come back while every other job errors, and counting it would turn
+        an outage into a successful update that clears the warning list.
+        """
+        return bool(self.data_fields) or any(
+            s["name"] != "warningLights" for s in self.states
+        )
 
     def __init__(self, data: dict[str, Any]) -> None:
         self.data_fields: list[Field] = []
@@ -142,6 +154,7 @@ class VehicleDataResponse:
             data, "LIGHT_STATUS", ["vehicleLights", "lightsStatus", "value", "lights"]
         )
 
+        self.appendWarningLights(data)
         self.appendWindowState(data)
         self.appendDoorState(data)
 
@@ -488,6 +501,7 @@ class VehicleDataResponse:
                 "targetSOC_pct": p.get("targetSOC_pct"),
                 "minSOC_pct": p.get("minSOC_pct"),
                 "minSOC_enabled": p.get("minSOC_enabled"),
+                "maxChargingCurrent": p.get("maxChargingCurrent"),
                 "preferredChargingTimes": p.get("preferredChargingTimes"),
             }
             for p in profiles
@@ -506,6 +520,11 @@ class VehicleDataResponse:
             "activeChargingProfileTargetSoc", active.get("targetSOC_pct"), ts
         )
         self._appendState("activeChargingProfileMinSoc", active.get("minSOC_pct"), ts)
+        self._appendState(
+            "activeChargingProfileMaxChargingCurrent",
+            active.get("maxChargingCurrent"),
+            ts,
+        )
 
         # The preferred charging window is the per-location time band; this is the
         # field a smart-tariff scheduler writes when it moves a charge.
@@ -729,6 +748,43 @@ class VehicleDataResponse:
                 return None
             child = child[i]
         return child
+
+    def appendWarningLights(self, data: dict[str, Any]) -> None:
+        """The warning lamps the car is showing, e.g. "Please add washer fluid".
+
+        vehicleHealthWarnings has been in JOBS2QUERY all along and was never
+        parsed. An empty ``value`` is the car saying "no warnings", not missing
+        data, so it becomes an empty list: a vehicle state is only ever
+        overwritten, never cleared, so skipping it would keep a warning the
+        driver has dealt with active forever. A job that errored or did not
+        come back has no ``value`` and appends nothing, so the last known list
+        stands. The ``icon`` (a base64 SVG, kilobytes per lamp) is dropped; it
+        would otherwise land in every recorder row of the sensor's attributes.
+        """
+        value = self._getFromJson(
+            data, ["vehicleHealthWarnings", "warningLights", "value"]
+        )
+        if not isinstance(value, dict):
+            return
+        lamps = value.get("warningLights")
+        if lamps is None:
+            lamps = []
+        elif not isinstance(lamps, list):
+            # Unreadable is not "no warnings": keep the last known list.
+            _LOGGER.debug("Unexpected warningLights shape: %s", type(lamps).__name__)
+            return
+        warnings = [
+            {k: v for k, v in lamp.items() if k != "icon"}
+            for lamp in lamps
+            if isinstance(lamp, dict)
+        ]
+        self.states.append(
+            {
+                "name": "warningLights",
+                "value": warnings,
+                "measure_time": value.get("carCapturedTimestamp"),
+            }
+        )
 
     def appendDoorState(self, data: dict[str, Any]) -> None:
         _LOGGER.debug("APPEND DOOR: Starting to append doors...")

@@ -85,7 +85,7 @@ def test_full_v2_platform_and_dynamic_number_inventory():
         is False
     )
     assert "charge_profile_{profile_id}_target_soc" in _rows("number")
-    assert {"charge_mode"} == _rows("select")
+    assert {"charge_mode", "location_charging_current"} == _rows("select")
     assert {"climatisation"} == _rows("climate")
     assert {"lock"} == _rows("lock")
     assert {"position"} == _rows("device_tracker")
@@ -146,7 +146,7 @@ def test_parity_matrix_never_promotes_candidates_to_proven_controls():
     assert gate["full_release_allowed"] is False
     assert not any(row["q8_v3_verified"] for row in BASE["entities"])
     ids = [row["id"] for row in BASE["entities"]]
-    assert len(ids) == len(set(ids)) == BASE["counts"]["entity_rows"] == 109
+    assert len(ids) == len(set(ids)) == BASE["counts"]["entity_rows"] == 111
 
 
 def test_operation_inventory_matches_active_catalog_exactly():

@@ -10,6 +10,7 @@ from typing import Any
 
 from .development_profiles import DevelopmentProfile, render_request
 from .transport import V3Response
+from .auth import FamilyAuthUnavailable
 from .vehicle import V3Vehicle
 from .freshness import timestamp_is_fresh, capture_field_timestamp as _captured
 from .attribute_runtime import (
@@ -104,6 +105,7 @@ class StatusEngine:
         notify=None,
         apply_identity=None,
         observe_native_requests=None,
+        family_auth_unavailable=None,
     ):
         self.hass = hass
         self.entry = entry
@@ -119,6 +121,7 @@ class StatusEngine:
         self._notify = notify
         self._apply_identity = apply_identity
         self._observe_native_requests = observe_native_requests
+        self._family_auth_unavailable = family_auth_unavailable
         self._data_act_identity_attempt_at = None
         self._data_act_task = None
         self._parking_address_task = None
@@ -135,6 +138,10 @@ class StatusEngine:
         self._data_act_success_at = None
         self._data_act_processing_failed = False
         self._data_act_backoff_loaded = False
+
+    def _record_family_auth_unavailable(self, vehicle, family):
+        if self._family_auth_unavailable is not None:
+            self._family_auth_unavailable(vehicle, family)
 
     @property
     def transport(self):
@@ -298,6 +305,8 @@ class StatusEngine:
         self._data_act_attempt_at = now
         self._data_act_processing_failed = False
         for car, profile in profiles:
+            if client is not getattr(self.auth, "data_act_client", None):
+                break
             if car.vin.upper() in getattr(client, "denied_vins", ()):
                 continue
             try:
@@ -345,6 +354,9 @@ class StatusEngine:
             path = template.format(VIN=car.vin, COUNTRY=car.country, TYPE="Audi")
             try:
                 response = await self.transport.request("mbb", "GET", path)
+            except FamilyAuthUnavailable:
+                self._record_family_auth_unavailable(car.vin.lower(), "mbb")
+                break
             except (RuntimeError, ValueError, OSError, TimeoutError):
                 break
             cache[(car.vin.lower(), "mbb", path)] = response
@@ -651,9 +663,19 @@ class StatusEngine:
                     client.quota.restore_rate_limit(await load("data_act"))
                 self._data_act_backoff_loaded = True
             before_backoff = client.quota.rate_limit_checkpoint() if client else {}
-            samples = await self._poll_data_act()
-            client = getattr(self.auth, "data_act_client", None)
-            changed, discovery_changed = self._withdraw_data_act(client)
+            samples = (
+                await self._poll_data_act()
+                if client is getattr(self.auth, "data_act_client", None)
+                else []
+            )
+            # A delivery belongs to the independently authorized session that
+            # fetched it. Never acknowledge or publish it through a replacement.
+            same_client = client is getattr(self.auth, "data_act_client", None)
+            changed, discovery_changed = self._withdraw_data_act(
+                client if same_client else None
+            )
+            if not same_client:
+                samples = []
             if changed and self.storage is not None:
                 await self.storage.async_save(self.profiles)
             denied = getattr(client, "denied_vins", ())
@@ -661,7 +683,8 @@ class StatusEngine:
             for car, profile, payload, observed, delivered, marker in samples:
                 key = car.vin.lower()
                 if (
-                    self.vehicles.get(key) is car
+                    client is getattr(self.auth, "data_act_client", None)
+                    and self.vehicles.get(key) is car
                     and self.profiles.get(key) is profile
                     and car.inventory_present
                     and not revoked
@@ -677,24 +700,38 @@ class StatusEngine:
                     )
                     client.acknowledge(car.vin, marker)
             if (
-                self._data_act_attempt_at != previous_attempt
+                client is getattr(self.auth, "data_act_client", None)
+                and self._data_act_attempt_at != previous_attempt
                 and self._data_act_success_at == self._data_act_attempt_at
             ):
                 changed |= await self._enrich_data_act_identity(client)
                 discovery_changed |= (
                     self._data_act_identity_attempt_at != previous_identity_attempt
                 )
-            # The later identity call can itself discover terminal auth loss.
-            withdrawn, schema_changed = self._withdraw_data_act(client)
+        except Exception:
+            # Optional provider errors must not invalidate native data or expose
+            # response content and credentials in logs.
+            self._data_act_processing_failed = True
+        # Even a failed delivery or identity request can discover revoked
+        # authorization. Withdraw that source before publishing any status.
+        try:
+            same_client = client is getattr(self.auth, "data_act_client", None)
+            withdrawn, schema_changed = self._withdraw_data_act(
+                client if same_client else None
+            )
+            if not same_client:
+                self._data_act_attempt_at = None
+                self._data_act_success_at = None
+                self._data_act_identity_attempt_at = None
+                self._data_act_backoff_loaded = False
+                self._data_act_processing_failed = False
             changed |= withdrawn
             discovery_changed |= schema_changed
             if withdrawn and self.storage is not None:
                 await self.storage.async_save(self.profiles)
         except Exception:
-            # Optional provider errors must not invalidate native data or expose
-            # response content and credentials in logs.
             self._data_act_processing_failed = True
-        if client is not None:
+        if client is not None and client is getattr(self.auth, "data_act_client", None):
             checkpoint = client.quota.rate_limit_checkpoint()
             save = getattr(self.storage, "async_save_api_backoff", None)
             if save is not None and checkpoint != before_backoff:
@@ -747,6 +784,7 @@ class StatusEngine:
         if (
             self._apply_identity is None
             or client is None
+            or client is not getattr(self.auth, "data_act_client", None)
             or client.authorization_required
         ):
             return False
@@ -780,6 +818,11 @@ class StatusEngine:
         else:
             outcome = "no_unique_matching_vehicle"
             http_status = 200
+        if (
+            client is not getattr(self.auth, "data_act_client", None)
+            or client.authorization_required
+        ):
+            return False
         by_vin = {row["vin"].lower(): row for row in rows}
         for key, car in missing.items():
             if self.vehicles.get(key) is not car or key not in self.profiles:
@@ -915,6 +958,9 @@ class StatusEngine:
                     )
                     try:
                         reply = await self.transport.request("cariad", "GET", path)
+                    except FamilyAuthUnavailable:
+                        self._record_family_auth_unavailable(key, "cariad")
+                        reply = None
                     except (RuntimeError, ValueError, OSError, TimeoutError):
                         reply = None
                     if reply:
@@ -989,6 +1035,9 @@ class StatusEngine:
                             response = await self.transport.request(
                                 family, method, path
                             )
+                        except FamilyAuthUnavailable:
+                            self._record_family_auth_unavailable(key, family)
+                            break
                         except (TimeoutError, OSError, RuntimeError, ValueError):
                             break  # Auth/transport failure is not proof of unsupported vehicle
                         polled_responses[(key, family, path)] = response
@@ -1161,6 +1210,9 @@ class StatusEngine:
                 if response is None:
                     try:
                         response = await self.transport.request("cariad", "GET", path)
+                    except FamilyAuthUnavailable:
+                        self._record_family_auth_unavailable(key, "cariad")
+                        break
                     except (TimeoutError, OSError, RuntimeError, ValueError):
                         break
                 self._api_record(
@@ -1219,6 +1271,9 @@ class StatusEngine:
                 if response is None:
                     try:
                         response = await self.transport.request(family, "GET", path)
+                    except FamilyAuthUnavailable:
+                        self._record_family_auth_unavailable(key, family)
+                        break
                     except (TimeoutError, OSError, RuntimeError, ValueError):
                         break
                     polled_responses[(key, family, path)] = response

@@ -18,7 +18,7 @@
     "v3/attribute_contracts.json"
   ],
   "status_key": "v3_implementation",
-  "meaning": "Code-declared vs independent V3 code, never physical Q8 confirmation. Exactly 109 V2 source entity slots are listed; the independent historical API reference inventory happens to have 110 raw refs.",
+  "meaning": "Code-declared vs independent V3 code, never physical Q8 confirmation. Exactly 111 V2 source entity slots are listed; the independent historical API reference inventory happens to have 110 raw refs.",
   "v2_platforms": [
     "binary_sensor",
     "button",
@@ -68,7 +68,7 @@
     "stop_window_heating"
   ],
   "counts": {
-    "source_sensor_keys": 57,
+    "source_sensor_keys": 58,
     "source_binary_keys": 23,
     "source_button_keys": 9,
     "source_switch_keys": 7,
@@ -82,20 +82,48 @@
     "api_jobs": 23,
     "v2_services": 11,
     "v2_action_options": 11,
-    "entity_rows": 109,
+    "entity_rows": 111,
     "control_workstreams": 19,
     "v3_only_controls": 1,
     "v3_platforms_forwarded": 9,
     "v3_native_controls_readiness": "implemented_conditional_unverified",
     "fixbranch_additional_entity_rows": 1,
     "v3_code_path_classifications": {
-      "mapped_conditional": 87,
-      "candidate_after_manual_proof": 22
+      "mapped_conditional": 88,
+      "candidate_after_manual_proof": 23
     },
     "v3_api_operations": 66,
     "binary_metadata_contracts": 23
   },
   "entities": [
+    {
+      "id": "sensor.warning_lights",
+      "platform": "sensor",
+      "key": "warning_lights",
+      "source": "sensor.py",
+      "v2_unique_id_template": "{vin_lower}_sensor_warning_lights",
+      "v2_experimental": false,
+      "v2_dynamic": false,
+      "v2_meta": {
+        "unit": null,
+        "device_class": null,
+        "state_class": null,
+        "precision": null
+      },
+      "historical_ids": [],
+      "historical_paths": [],
+      "v3_implementation": "mapped_conditional",
+      "notes": "Explicit complete native warning arrays; missing or invalid data never implies no warnings.",
+      "priority": "P1",
+      "q8_v3_verified": false,
+      "implementation_evidence": "v3/structured_details.py, v3/entities.py, v3/ha_platforms.py",
+      "remaining_gap": "Actual vehicle warnings and HA recorder/rollback acceptance not yet proven.",
+      "automated_evidence": {
+        "raw_parser_fixture": [],
+        "ha_metadata": "not_assessed_by_this_check",
+        "physical_q8": "not_verified"
+      }
+    },
     {
       "id": "sensor.last_update_time",
       "platform": "sensor",
@@ -2835,6 +2863,28 @@
       }
     },
     {
+      "id": "select.location_charging_current",
+      "platform": "select",
+      "key": "location_charging_current",
+      "source": "select.py",
+      "v2_unique_id_template": "{vin_lower}_select_location_charging_current",
+      "v2_experimental": false,
+      "v2_dynamic": false,
+      "historical_ids": [],
+      "historical_paths": [],
+      "v3_implementation": "candidate_after_manual_proof",
+      "notes": "Existing native V3 active-profile current select now has upstream V2 parity; preserve explicit route eligibility and profile identity.",
+      "priority": "P1",
+      "q8_v3_verified": false,
+      "implementation_evidence": "v3/entities.py, v3/ha_platforms.py, v3/engine.py, v3/full_catalog.json",
+      "remaining_gap": "Per-vehicle permission and actual charging-current readback not yet proven.",
+      "automated_evidence": {
+        "raw_parser_fixture": [],
+        "ha_metadata": "not_assessed_by_this_check",
+        "physical_q8": "not_verified"
+      }
+    },
+    {
       "id": "select.charge_mode",
       "platform": "select",
       "key": "charge_mode",
@@ -4788,7 +4838,7 @@
     "request_id_pendingrequests_followup_implemented": true,
     "request_id_physical_vehicle_readback_proven": false
   },
-  "latest_candidate_notes": "Post-b8: independent V3 catalog, local read-only extensions, typed reviewed controls, command history, context invalidation, 59-operation inventory, raw Q8 fixture and binary metadata comparison; static/live parity remain unproven.",
+  "latest_candidate_notes": "Post-b8: independent V3 catalog, local read-only extensions, typed reviewed controls, command history, context invalidation, 59-operation inventory, raw Q8 fixture and binary metadata comparison; static/live parity remain unproven. B78 adds upstream warning lights and location AC charging current to the V2 entity inventory; no physical proof claimed.",
   "product_scope_exclusions": {
     "temporary_runtime_probes": [
       "probe_api_paths",

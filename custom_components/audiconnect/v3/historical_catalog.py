@@ -1723,7 +1723,13 @@ def extract_attributes(payload: Any) -> list[dict[str, Any]]:
         return []
     results = []
     for item in ATTRIBUTES.values():
-        value, path = extract_first(payload, item["paths"])
+        paths = item["paths"]
+        if item["id"] == "climatisationState":
+            # Keep the V2 reference inventory intact, but V3 owns independent
+            # cabin and auxiliary heating controls. A heater report is not
+            # evidence of the cabin-climate command's physical outcome.
+            paths = [path for path in paths if ".auxiliaryHeatingStatus." not in path]
+        value, path = extract_first(payload, paths)
         if path is not None:
             results.append(
                 {

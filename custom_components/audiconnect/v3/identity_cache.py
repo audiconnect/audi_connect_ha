@@ -207,7 +207,7 @@ def apply_cached_identity(car, row):
     # model while omitting the previously observed model year.
     if not car.image_url and identity.get("image_url"):
         car.image_url = identity["image_url"]
-        car.image_status = "observed"
+        car.image_status = "last_known"
     if not car.model_year and identity["year"]:
         car.model_year = identity["year"]
         car.year_operation = identity["year_operation"]

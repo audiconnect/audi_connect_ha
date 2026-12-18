@@ -122,3 +122,38 @@ def test_engineering_response_preserves_public_capability_and_timer_identifiers(
     assert detail["userCapabilities"] == raw["userCapabilities"]
     assert detail["locationBasedCharging"] == raw["locationBasedCharging"]
     assert detail["requestId"] == "{ID}"
+
+
+def test_data_act_coordinate_rows_are_redacted_without_losing_other_values():
+    from custom_components.audiconnect.v3.response_preview import engineering_response
+
+    raw = {
+        "Data": [
+            {"dataFieldName": "location.latitude.value", "value": "48123456"},
+            {"dataFieldName": "location.longitude.value", "value": 12345678},
+            {"dataFieldName": "altitude", "value": "321.456"},
+            {"dataFieldName": "heading", "value": "123.987 (uuid example)"},
+            {"dataFieldName": "mileage", "value": "45678"},
+        ],
+        "location.altitude.value": 987.654,
+        "location.heading.value": 321.987,
+        "seatPosition": 2,
+    }
+    preview = safe_response_preview(raw)
+    detail = engineering_response(raw)["payload"]
+    for result, marker in ((preview, "[redacted]"), (detail, "{LOCATION}")):
+        assert [row["value"] for row in result["Data"]] == [marker] * 4 + ["45678"]
+        assert result["location.altitude.value"] == marker
+        assert result["location.heading.value"] == marker
+        report = json.dumps(result)
+        for private in (
+            "48123456",
+            "12345678",
+            "321.456",
+            "123.987",
+            "987.654",
+            "321.987",
+        ):
+            assert private not in report
+    # The detailed inspector must keep unrelated settings readable.
+    assert detail["seatPosition"] == 2

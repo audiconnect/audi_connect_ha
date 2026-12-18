@@ -33,6 +33,7 @@ from .entities import (
     V3ClimateSettingSwitch,
     V3PreheaterSwitch,
     V3LocalServiceSensor,
+    V3WarningLightsSensor,
     V3ApiQuotaSensor,
     V3OperationalSwitch,
     V3ModelSensor,
@@ -145,6 +146,10 @@ def setup(platform: str, entry: Any, async_add_entities: Any) -> None:
                     add_once(f"{vin}:access:{kind}", V3AccessSummary, kind)
                 for kind in CORE_STATUS_KINDS:
                     add_once(f"{vin}:core:{kind}", V3StatusSensor, kind)
+                if retained("warning_lights") or (
+                    "health_warning_evidence_detail" in car.readings
+                ):
+                    add_once(f"{vin}:warning_lights", V3WarningLightsSensor)
                 for kind in ("local_dealer", "service_overview"):
                     add_once(f"{vin}:local:{kind}", V3LocalServiceSensor, kind)
                 if "account:quota" not in seen:

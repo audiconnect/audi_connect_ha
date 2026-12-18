@@ -668,3 +668,63 @@ def test_invalid_climate_capture_does_not_publish_historical_off():
         "vehicle",
     )
     assert invalid["last_known"] is historical
+
+
+def test_target_soc_mismatch_needs_two_distinct_native_captures():
+    from custom_components.audiconnect.v3.command_readback import (
+        reconcile_target_soc_mismatch,
+    )
+
+    command = CommandRecord.begin(
+        "charging",
+        "set_target_soc",
+        "route",
+        (NOW - timedelta(minutes=3)).timestamp(),
+    )
+    configure_readback(command, {"value": 80})
+    command.observe_http(200)
+    latest = {
+        "attribute": "targetstateOfCharge",
+        "value": 70,
+        "family": "cariad",
+        "status": "verified",
+        "captured": (NOW - timedelta(seconds=10)).isoformat(),
+        "observed": NOW.isoformat(),
+    }
+    car = NS(
+        readings={"targetstateOfCharge": latest},
+        charging_observations=[latest],
+    )
+    assert not reconcile_target_soc_mismatch(command, car, NOW)
+    earlier = {
+        **latest,
+        "captured": (NOW - timedelta(seconds=40)).isoformat(),
+        "observed": (NOW - timedelta(seconds=30)).isoformat(),
+    }
+    car.charging_observations.append({**earlier, "family": "eu_data_act"})
+    assert not reconcile_target_soc_mismatch(command, car, NOW)
+    car.charging_observations.append(earlier)
+    assert reconcile_target_soc_mismatch(command, car, NOW)
+    assert command.readback_mismatch_at == (NOW - timedelta(seconds=10)).timestamp()
+    assert command.state == "accepted_unconfirmed"
+    assert not reconcile_target_soc_mismatch(command, car, NOW)
+
+
+def test_auxiliary_heater_cannot_confirm_cabin_climate_command():
+    from custom_components.audiconnect.v3.command_readback import reconcile_readback
+
+    command = record("climate", "start")
+    command.observe_http(200)
+    row = {
+        "value": "heating",
+        "captured": NOW.isoformat(),
+        "observed": NOW.isoformat(),
+        "family": "cariad",
+        "status": "verified",
+        "path": "climatisation.auxiliaryHeatingStatus.value.climatisationState",
+    }
+    car = NS(readings={"climatisationState": row})
+    assert not reconcile_readback(command, car, NOW)
+    assert command.readback_observed_at is None
+    row["path"] = "climatisation.climatisationStatus.value.climatisationState"
+    assert reconcile_readback(command, car, NOW)

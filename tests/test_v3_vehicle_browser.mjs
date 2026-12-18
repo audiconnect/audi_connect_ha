@@ -549,9 +549,19 @@ function browserJourney() {
     );
     panel.mapCard = null;
     panel.mapKey = "";
-    window.loadCardHelpers = helpers;
+    window.loadCardHelpers = async () => ({
+      createCardElement: async (config) => {
+        mapConfig = config;
+        return document.createElement("test-audi-map");
+      },
+    });
     await panel.mountMap();
-    assert(root.querySelector("test-audi-map"), "Native map recovers");
+    assert(root.querySelector("test-audi-map"), "Async native map recovers");
+    assert(
+      mapConfig.entities[0] === "device_tracker.car",
+      "Async native map remains scoped",
+    );
+    window.loadCardHelpers = helpers;
     tab("Trips & Consumption");
     await tick();
     assert(

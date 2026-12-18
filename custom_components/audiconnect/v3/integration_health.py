@@ -76,6 +76,11 @@ class IntegrationHealth:
             if self.last.get(vehicle) is row:
                 self.last[vehicle] = recovered
 
+    def family_auth_unavailable(self, vehicle, family):
+        """A missing family token is not an issuer-rejected account login."""
+        if family in ("cariad", "mbb", "graphql"):
+            self._record(vehicle, family + ".auth", "family_auth_unavailable")
+
     def observe(self, vehicle, operation, method, response, operations):
         discovery = operation.startswith("cariad.discovery.")
         jobs = (
@@ -91,26 +96,36 @@ class IntegrationHealth:
             and not (discovery and jobs and all(j in V2_JOBS for j in jobs))
         ):
             return
-        if method != "GET" and operation != "graphql.inventory.vehicleList":
+        identity_read = operation in IDENTITY_QUERIES
+        if method != "GET" and not (method == "POST" and identity_read):
             return
+        family = operation.split(".", 1)[0]
         status = getattr(response, "status", None)
         if status is None or not 200 <= status < 300:
-            self._record(vehicle, operation, "api_request_failed", http=status)
+            code = (
+                "api_authentication_rejected"
+                if status == 401
+                else "api_access_denied"
+                if status == 403
+                else "api_request_failed"
+            )
+            self._record(vehicle, operation, code, http=status)
             return
         self._recover(vehicle, operation)
+        self._recover(vehicle, family + ".auth")
         data = response.data
         if not isinstance(data, dict):
             return
-        if operation == "graphql.inventory.vehicleList":
+        if identity_read:
+            key = (
+                "graphql_inventory_errors"
+                if operation == "graphql.inventory.vehicleList"
+                else operation + ".errors"
+            )
             if data.get("errors"):
-                self._record(
-                    vehicle,
-                    "graphql_inventory_errors",
-                    "graphql_partial_response",
-                    http=status,
-                )
-            else:
-                self._recover(vehicle, "graphql_inventory_errors")
+                self._record(vehicle, key, "graphql_partial_response", http=status)
+            elif isinstance(data.get("data"), dict):
+                self._recover(vehicle, key)
         for job in V2_JOBS:
             value = data.get(job)
             if not isinstance(value, dict):
@@ -172,7 +187,7 @@ class IntegrationHealth:
                     and car.inventory_present
                     and (
                         row["code"] in _IDENTITY_FINDINGS
-                        or row["source"] == "graphql.inventory.vehicleList"
+                        or row["source"].startswith("graphql.")
                     )
                     else "error"
                 ),

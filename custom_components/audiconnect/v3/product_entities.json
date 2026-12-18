@@ -20,6 +20,14 @@
       "name": "Charge power limitation reason",
       "category": "diagnostic"
     },
+    "sensor.warning_lights": {
+      "origin": "v2",
+      "scope": "vehicle",
+      "source_attributes": ["health_warning_evidence_detail"],
+      "metadata_contract": null,
+      "freshness": "last_known",
+      "name": "Warning lights"
+    },
     "sensor.last_update_time": {
       "origin": "v2",
       "scope": "vehicle",
@@ -892,7 +900,7 @@
       "name": "Profile {profile_id} charge target"
     },
     "select.location_charging_current": {
-      "origin": "v3_product_extension",
+      "origin": "v2",
       "scope": "vehicle",
       "source_attributes": [],
       "metadata_contract": null,

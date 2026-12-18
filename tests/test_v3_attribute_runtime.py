@@ -1289,3 +1289,175 @@ def test_timer_conflict_diagnostics_survive_restart_without_schedule_values():
     assert restored[key]["value"] is None
     reading["timer_conflict_fields"] = ["private"]
     assert "timer_conflict_fields" not in status_snapshot({key: reading})[key]
+
+
+def test_timer_duplicate_ids_and_malformed_list_do_not_publish_valid_count():
+    vehicle, profile, now = car(), Profile(), datetime.now(UTC)
+    count = "charging_timer_enabled_count"
+    detail = "charging_timers_detail"
+
+    def observe(stamp, timers):
+        observe_read_only(
+            vehicle,
+            profile,
+            {
+                "chargingTimers": {
+                    "chargingTimersStatus": {
+                        "value": {
+                            "carCapturedTimestamp": stamp.isoformat(),
+                            "timers": timers,
+                        }
+                    }
+                }
+            },
+            stamp,
+        )
+
+    timer = {"id": 1, "enabled": True}
+    observe(now, [timer])
+    assert vehicle.readings[count]["value"] == 1
+    observe(now + timedelta(seconds=1), [timer, timer])
+    assert vehicle.readings[count]["status"] == "invalid_value"
+    assert not vehicle.readings[detail]["value"]["all_items_recognized"]
+    observe(now + timedelta(seconds=2), {"error": "invalid"})
+    assert vehicle.readings[count]["status"] == "invalid_value"
+    assert not vehicle.readings[detail]["value"]["all_items_recognized"]
+    observe(now + timedelta(seconds=3), [])
+    assert vehicle.readings[count]["value"] == 0
+    assert vehicle.readings[detail]["value"]["all_items_recognized"]
+
+
+def test_preferred_windows_with_duplicate_ids_are_not_complete():
+    from custom_components.audiconnect.v3.structured_details import _timer
+
+    timer = _timer(
+        {
+            "id": 1,
+            "enabled": False,
+            "preferredChargingTimes": [
+                {"id": 2, "enabled": True, "startTimeLocal": "08:00"},
+                {"id": 2, "enabled": False, "startTimeLocal": "09:00"},
+            ],
+        }
+    )
+    assert timer["enabled"] is False
+    assert not timer["preferred_charging_times"]["all_items_recognized"]
+
+
+def test_preferred_windows_distinguish_malformed_empty_and_omitted_lists():
+    vehicle, profile, now = car(), Profile(), datetime.now(UTC)
+    detail = "charging_timers_detail"
+    count = "charging_timer_enabled_count"
+
+    def observe(timer, seconds):
+        stamp = now + timedelta(seconds=seconds)
+        observe_read_only(
+            vehicle,
+            profile,
+            {
+                "chargingTimers": {
+                    "chargingTimersStatus": {
+                        "value": {
+                            "carCapturedTimestamp": stamp.isoformat(),
+                            "timers": [timer],
+                        }
+                    }
+                }
+            },
+            stamp,
+        )
+        assert vehicle.readings[count]["value"] == 0
+        return vehicle.readings[detail]["value"]["items"][0]
+
+    timer = {"id": 1, "enabled": False}
+    assert "preferred_charging_times" not in observe(timer, 0)
+    for seconds, malformed in enumerate((None, {}, "invalid", 1), start=1):
+        window = observe({**timer, "preferredChargingTimes": malformed}, seconds)[
+            "preferred_charging_times"
+        ]
+        assert window["items"] == []
+        assert not window["all_items_recognized"]
+    empty = observe({**timer, "preferredChargingTimes": []}, 5)[
+        "preferred_charging_times"
+    ]
+    assert empty["items"] == []
+    assert empty["all_items_recognized"]
+
+
+def test_auxiliary_heating_is_independent_of_cabin_and_unknown_is_not_off():
+    from types import SimpleNamespace
+
+    from custom_components.audiconnect.v3.command_policy import eligible_operation
+
+    car1, profile, now = car(), Profile(), datetime.now(UTC)
+
+    def report(stamp, state, cabin=None):
+        value = {
+            "auxiliaryHeatingStatus": {
+                "value": {
+                    "carCapturedTimestamp": stamp.isoformat(),
+                    "climatisationState": state,
+                }
+            }
+        }
+        if cabin is not None:
+            value["climatisationStatus"] = {
+                "value": {
+                    "carCapturedTimestamp": stamp.isoformat(),
+                    "climatisationState": cabin,
+                }
+            }
+        observe_read_only(car1, profile, {"climatisation": value}, stamp)
+
+    car1.advertised_capabilities = {"auxiliaryHeating"}
+    auth = SimpleNamespace(uses_auth0=True, service=SimpleNamespace(_spin="1234"))
+    report(now, "heating")
+    assert car1.climate_state is None
+    assert car1.readings["preheater_active"]["value"] is True
+    assert eligible_operation(car1, auth, "climate", "start") is None
+    assert eligible_operation(car1, auth, "climate", "preheater_start") == (
+        "cariad.climate.preheater_start"
+    )
+    report(now + timedelta(seconds=1), "unknown", "off")
+    assert car1.climate_state == "off"
+    assert car1.readings["preheater_active"]["status"] == "invalid_value"
+    report(now + timedelta(seconds=2), "off", "heating")
+    assert car1.readings["preheater_active"]["value"] is False
+    assert car1.climate_state == "heating"
+
+
+def test_invalid_profile_list_withdraws_active_profile_without_inventing_zero():
+    car1, profile, now = car(), Profile(), datetime.now(UTC)
+
+    def report(stamp, rows):
+        observe_read_only(
+            car1,
+            profile,
+            {
+                "chargingProfiles": {
+                    "chargingProfilesStatus": {
+                        "value": {
+                            "carCapturedTimestamp": stamp.isoformat(),
+                            "vehiclePositionedInProfileID": 2,
+                            "profiles": rows,
+                        }
+                    }
+                }
+            },
+            stamp,
+        )
+
+    rows = [{"id": 2, "targetSOC_pct": 80, "maxChargingCurrent": "max"}]
+    report(now, rows)
+    assert car1.active_charging_profile_id == 2
+    assert car1.readings["active_charging_profile_target_soc"]["value"] == 80
+    report(now + timedelta(seconds=1), {"error": "invalid"})
+    assert car1.active_charging_profile_id is None
+    assert car1.charging_profiles == []
+    assert car1.readings["charging_profile_context_detail"]["status"] == "invalid_value"
+    assert (
+        car1.readings["active_charging_profile_target_soc"]["status"] == "invalid_value"
+    )
+    report(now + timedelta(seconds=2), rows)
+    assert car1.active_charging_profile_id == 2
+    assert car1.readings["active_charging_profile_target_soc"]["value"] == 80

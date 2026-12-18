@@ -17,6 +17,7 @@ from .historical_catalog import (
 )
 from .api_value_mappings import normalize_api_value, transform_for
 from .attribute_contracts import semantic_value_issue
+from .registry import DATA_ACT_INDEXED_PREFIX, data_act_mapping
 
 
 def planned_jobs(vehicle: Any, profile: Any) -> tuple[str, ...]:
@@ -527,6 +528,9 @@ def _merge_observation(previous, row, now):
         "status": "invalid_value",
         "reason": "conflicting_source_values",
         "fresh": False,
+        **({"detail": True} if row.get("detail") else {}),
+        **({"path": row["path"]} if row.get("path") else {}),
+        **({"operation": row["operation"]} if row.get("operation") else {}),
     }
     from .structured_details import timer_conflict_fields
 
@@ -928,13 +932,35 @@ def observe_read_only(
 
 def _data_act_value(mapping, raw):
     """Return a contract-valid scalar, or None for a rejected supplied value."""
+    if mapping.get("indexed") and type(raw) is bool:
+        raw = str(raw).lower()
     if type(raw) not in (str, int, float):
         return None
+    if mapping.get("utc_datetime"):
+        if not isinstance(raw, str) or len(raw) > 40 or "T" not in raw:
+            return None
+        stamp = _capture_in_utc(raw)
+        return stamp.isoformat() if stamp is not None else None
+    if mapping.get("clock"):
+        return (
+            raw
+            if isinstance(raw, str)
+            and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00", raw)
+            else None
+        )
     if "values" in mapping:
         value = mapping["values"].get(str(raw))
     elif mapping.get("presence"):
         value = True if isinstance(raw, str) and raw.strip() else None
     elif mapping.get("token"):
+        if (
+            mapping.get("indexed")
+            and isinstance(raw, str)
+            and raw.upper().endswith(
+                ("_INVALID", "_ERROR", "_UNKNOWN", "_UNSUPPORTED", "_NOT_AVAILABLE")
+            )
+        ):
+            return None
         value = (
             raw
             if isinstance(raw, str)
@@ -958,12 +984,14 @@ def _data_act_value(mapping, raw):
         if not mapping["min"] <= value <= mapping["max"]:
             return None
         if (
-            mapping["attribute"] == "UTC_TIME_AND_KILOMETER_STATUS"
-            and not value.is_integer()
-        ):
+            mapping.get("attribute") == "UTC_TIME_AND_KILOMETER_STATUS"
+            or mapping.get("integer")
+        ) and not value.is_integer():
             return None
         if "scale" in mapping:
             value = round(value * mapping["scale"] + mapping["offset"], 2)
+        if mapping.get("integer"):
+            value = int(value)
     if not mapping.get("detail") and value is not None:
         value, _ = normalize_attribute_value(
             ATTRIBUTES[mapping["attribute"]], value, None
@@ -973,14 +1001,14 @@ def _data_act_value(mapping, raw):
 
 def data_act_observations(payload, now, registry):
     """One latest observation per semantic field, including timed invalid evidence."""
-    fields = registry.families["eu_data_act"]["observations"]
+    family = registry.families["eu_data_act"]
     candidates = {}
     for item in payload["Data"]:
         if not isinstance(item, dict) or not isinstance(item.get("key"), str):
             continue
         key = item["key"]
-        mapping = fields.get(key)
-        if not mapping or item.get("dataFieldName") != mapping["field"]:
+        mapping, ident = data_act_mapping(family, key, item.get("dataFieldName"))
+        if not mapping or ident is None:
             continue
         raw = item.get("value")
         if raw is None:
@@ -991,7 +1019,7 @@ def data_act_observations(payload, now, registry):
         value = _data_act_value(mapping, raw)
         if value is None and captured is None:
             continue  # Undated rejection cannot invalidate a known observation.
-        candidates.setdefault(mapping["attribute"], []).append((captured, value, key))
+        candidates.setdefault(ident, []).append((captured, value, key))
     result = {}
     for ident, rows in candidates.items():
         latest = max((_capture_in_utc(row[0]) for row in rows if row[0]), default=None)
@@ -1009,8 +1037,230 @@ def data_act_observations(payload, now, registry):
             sample["reason"] = (
                 "conflicting_source_values" if conflict else "invalid_source_value"
             )
+        if ident.startswith(DATA_ACT_INDEXED_PREFIX):
+            sample["detail"] = True
         result[ident] = sample
+    _project_indexed_access(result)
+    _project_indexed_ranges(result)
+    _project_indexed_plug(result)
+    _project_indexed_service(result)
     return result
+
+
+def _project_indexed_access(result):
+    """An explicit, same-capture location can identify a door or window.
+
+    Never assume slot zero or derive a closed state from a missing field.
+    Legacy scalar fields remain authoritative within the same delivery.
+    """
+    positions = {
+        "FIRST_ROW_LEFT": "left_front",
+        "FIRST_ROW_RIGHT": "right_front",
+        "SECOND_ROW_LEFT": "left_rear",
+        "SECOND_ROW_RIGHT": "right_rear",
+    }
+    projected = {}
+    for domain in ("door", "window"):
+        for slot in _indexed_groups(result, domain + "s"):
+            position = slot.get("position", {})
+            side = positions.get(position.get("value"))
+            if side is None or _capture_in_utc(position.get("captured")) is None:
+                continue
+            sample, state = slot.get("open"), slot.get("state")
+            usable = (
+                _same_capture_samples(position, sample)
+                and type(sample["value"]) is bool
+                and (
+                    state is None
+                    or (
+                        _same_capture_samples(sample, state)
+                        and state["value"] == "VALID"
+                    )
+                )
+            )
+            # Count an explicitly identified slot even if its value is unusable.
+            # Otherwise a competing, incomplete slot could select a false winner.
+            target = f"{side}_{domain}_open"
+            projected.setdefault(target, []).append(sample if usable else None)
+    _project_unique_slots(result, projected)
+
+
+def _project_unique_slots(result, projected):
+    """Preserve legacy scalar evidence; duplicate slot identities are ambiguous."""
+    for target, samples in projected.items():
+        if len(samples) == 1 and samples[0] is not None:
+            result.setdefault(target, {**samples[0], "detail": False})
+
+
+def _indexed_groups(result, prefix):
+    """Keep distinct array slots; never join different reported objects."""
+    prefix = DATA_ACT_INDEXED_PREFIX + prefix + "."
+    groups = {}
+    for ident, sample in result.items():
+        if ident.startswith(prefix):
+            slot, _, field = ident.removeprefix(prefix).partition(".")
+            groups.setdefault(slot, {})[field] = sample
+    return groups.values()
+
+
+def _same_capture_samples(*samples):
+    """Only combine values that describe the same dated vehicle snapshot."""
+    if any(not sample or sample.get("value") is None for sample in samples):
+        return False
+    stamps = [_capture_in_utc(sample.get("captured")) for sample in samples]
+    return stamps[0] is not None and all(stamp == stamps[0] for stamp in stamps)
+
+
+def _project_indexed_ranges(result):
+    """Reuse the existing explicit engine-role range sources, not array order."""
+    engines = {
+        "ENGINE_TYPE_TYPE_IS_ELECTRIC": "measuredElectricRange",
+        "ENGINE_TYPE_PETROL_GASOLINE": "measuredFuelRange",
+        "ENGINE_TYPE_PETROL_DIESEL": "measuredFuelRange",
+        "ENGINE_TYPE_TYPE_IS_PETROL": "measuredFuelRange",
+    }
+    projected = {}
+    for slot in _indexed_groups(result, "battery_state_report.cruising_ranges"):
+        distance, engine, unit = (
+            slot.get("range"),
+            slot.get("engine_type"),
+            slot.get("unit"),
+        )
+        if not _same_capture_samples(distance, engine, unit):
+            continue
+        target = engines.get(engine["value"])
+        if target and unit["value"] == "RANGE_UNIT_KM":
+            projected.setdefault(target, []).append(distance)
+    _project_unique_slots(result, projected)
+
+
+def _project_indexed_plug(result):
+    """Only project a single identified connector into the legacy plug entities."""
+    slots = list(_indexed_groups(result, "plug_states"))
+    if len(slots) != 1:
+        return
+    slot = slots[0]
+    position = slot.get("plug_position")
+    for field, target, values in (
+        (
+            "plug_connection_state",
+            "plugState",
+            {
+                "PLUG_CONNECTION_STATE_CONNECTED": "connected",
+                "PLUG_CONNECTION_STATE_DISCONNECTED": "disconnected",
+            },
+        ),
+        (
+            "lock_state",
+            "plugLockState",
+            {
+                "PLUG_LOCK_STATE_LOCKED": "locked",
+                "PLUG_LOCK_STATE_UNLOCKED": "unlocked",
+            },
+        ),
+    ):
+        sample = slot.get(field)
+        if _same_capture_samples(sample, position) and sample["value"] in values:
+            result.setdefault(
+                target,
+                {**sample, "value": values[sample["value"]], "detail": False},
+            )
+
+
+def _project_indexed_service(result):
+    """Use only the explicitly typed, dated service interval and its unit."""
+    types = {
+        "SERVICE_TYPE_INSPECTION": "INSPECTION",
+        "SERVICE_TYPE_OIL": "OIL_CHANGE",
+    }
+    projected = {}
+    for slot in _indexed_groups(result, "service_maintenances"):
+        service = slot.get("service_type", {})
+        suffix = types.get(service.get("value"))
+        if suffix is None:
+            continue
+        for field, interval, unit_name in (
+            ("due_in_time", "TIME", "UNIT_TIME_DAY"),
+            ("due_in_distance", "DISTANCE", "UNIT_DISTANCE_KM"),
+        ):
+            sample = slot.get(field + ".current_value")
+            unit = slot.get(field + ".unit")
+            state = slot.get(field + ".state")
+            if (
+                not _same_capture_samples(service, sample, unit)
+                or unit["value"] != unit_name
+                or (
+                    state is not None
+                    and (
+                        not _same_capture_samples(sample, state)
+                        or state["value"] != "VALID"
+                    )
+                )
+            ):
+                continue
+            target = f"MAINTENANCE_INTERVAL_{interval}_TO_{suffix}"
+            projected.setdefault(target, []).append(sample)
+    # Unlike the old signed counter, the indexed value is already
+    # positive until due, negative when overdue.
+    _project_unique_slots(result, projected)
+
+
+def data_act_consumption_bands(vehicle):
+    """Read-only view keyed by a reported band ID, never by array position."""
+    candidates = {}
+    for slot in _indexed_groups(vehicle.readings, "consumption_values"):
+        band = slot.get("speed_threshold_index")
+        if (
+            not band
+            or band.get("family") != "eu_data_act"
+            or type(band.get("value")) is not int
+            or band.get("status") == "invalid_value"
+        ):
+            continue
+        # Count every reported identity, even when its value is unusable.
+        # Two slots claiming the same band must not select a winner.
+        candidates.setdefault(band["value"], []).append(slot)
+    result = {}
+    for index, slots in sorted(candidates.items()):
+        if len(slots) != 1:
+            continue
+        slot = slots[0]
+        band, value = slot["speed_threshold_index"], slot.get("consumption")
+        if (
+            not _same_capture_samples(band, value)
+            or value.get("family") != "eu_data_act"
+            or value.get("status") == "invalid_value"
+            or type(value.get("value")) not in (int, float)
+        ):
+            continue
+        detail = {
+            "value": value["value"],
+            "captured": value["captured"],
+            "status": value["status"],
+        }
+        kind = slot.get("consumption_value_type")
+        if (
+            _same_capture_samples(value, kind)
+            and kind.get("family") == "eu_data_act"
+            and kind.get("status") != "invalid_value"
+        ):
+            detail["value_type"] = kind["value"]
+        result[str(index)] = detail
+    return result
+
+
+def data_act_indexed_details(vehicle):
+    """Existing local HA status projection; no new polling or data store."""
+    return {
+        ident.removeprefix(DATA_ACT_INDEXED_PREFIX): {
+            "value": row.get("value"),
+            "captured": row.get("captured"),
+            "status": row.get("status"),
+        }
+        for ident, row in sorted(vehicle.readings.items())
+        if ident.startswith(DATA_ACT_INDEXED_PREFIX)
+        and row.get("family") == "eu_data_act"
+    }
 
 
 def observe_data_act(vehicle, profile, payload, observed_at, delivered_at):
@@ -1029,10 +1279,13 @@ def observe_data_act(vehicle, profile, payload, observed_at, delivered_at):
         if ident in getattr(profile, "attribute_disabled", ()):
             continue
         previous = vehicle.readings.get(ident)
-        mapping = profile.registry.families["eu_data_act"]["observations"][
-            sample["path"]
-        ]
-        detail = bool(mapping.get("detail"))
+        if "detail" in sample:
+            detail = sample["detail"]
+        else:
+            mapping = profile.registry.families["eu_data_act"]["observations"][
+                sample["path"]
+            ]
+            detail = bool(mapping.get("detail"))
         if sample["value"] is None:
             record_invalid_observation(
                 vehicle,

@@ -963,5 +963,32 @@
     "Ritgeschiedenis",
     "Historique des trajets",
     "Fahrtenverlauf"
+  ],
+  "Data Act charging observations": [
+    "Data Act-laadgegevens",
+    "Données de recharge Data Act",
+    "Data-Act-Ladedaten"
+  ],
+  "Data Act consumption bands": [
+    "Data Act-verbruiksbanden",
+    "Plages de consommation Data Act",
+    "Data-Act-Verbrauchsbereiche"
+  ],
+  "Read-only Data Act observations": [
+    "Data Act-metingen (alleen lezen)",
+    "Observations Data Act en lecture seule",
+    "Data-Act-Messwerte (nur lesen)"
+  ],
+  "Report slot": ["Rapportpositie", "Position du rapport", "Berichtsposition"],
+  "Report slots are not profile or timer IDs.": [
+    "Rapportposities zijn geen profiel- of timer-ID’s.",
+    "Les positions du rapport ne sont pas des identifiants de profil ou de minuterie.",
+    "Berichtspositionen sind keine Profil- oder Timer-IDs."
+  ],
+  "Reported band": ["Gemelde band", "Plage signalée", "Gemeldeter Bereich"],
+  "Consumption unit not reported.": [
+    "Verbruikseenheid niet gemeld.",
+    "Unité de consommation non communiquée.",
+    "Verbrauchseinheit nicht gemeldet."
   ]
 }

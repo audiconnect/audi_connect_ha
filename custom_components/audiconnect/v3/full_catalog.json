@@ -39,6 +39,594 @@
           "model_year": "modelYear"
         }
       },
+      "indexed_observations": {
+        "profile_state_report.profiles.[*].profile_type": {
+          "known_keys": [
+            "104c0c80-bb9c-34bd-b921-720248ad7ded",
+            "5fe0b323-85b8-3b58-8d44-23ae0a1be65b",
+            "7d2ccf11-f4fd-324f-89bc-1487fe7d4dee",
+            "a04f8d07-8d4e-350b-a26a-d3d1341b7375"
+          ],
+          "capability": "charging",
+          "values": {
+            "PROFILE_TYPE_LOCATION_INDEPENDENT": "PROFILE_TYPE_LOCATION_INDEPENDENT",
+            "PROFILE_TYPE_LOCATION_BASED": "PROFILE_TYPE_LOCATION_BASED",
+            "PROFILE_TYPE_NAVIGATION_BASED": "PROFILE_TYPE_NAVIGATION_BASED"
+          }
+        },
+        "profile_state_report.profiles.[*].profile_options.preferred_charging_enabled": {
+          "known_keys": [
+            "6fcf3c60-6f5a-379d-9268-cca61e866a8d",
+            "6fd54e57-b280-3040-af55-5e801c319f95",
+            "cffb3cdc-e6f4-3048-b130-888e86ceffa9",
+            "f054c087-0fd0-3092-9206-3b7d7b4400ed"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "profile_state_report.profiles.[*].profile_options.smart_charging_enabled": {
+          "known_keys": [
+            "211782bb-948c-38f6-8ef1-9498082f306c",
+            "39bf5980-16ce-3e05-aafa-3e4c28362d30",
+            "cec1f420-b462-37b0-8ef4-3270c2ebffad",
+            "ea237dea-a049-389b-8f39-baade44fe5ff"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "profile_state_report.profiles.[*].profile_options.use_external_service": {
+          "known_keys": [
+            "035f57f0-fe06-3bb0-a17d-7028b2cf8f08",
+            "38d97fc9-0a74-3464-ab63-a6c051aa32c2",
+            "aff9daac-7b5e-33e2-ab6d-39f4e2d2aa81",
+            "dcd669c2-b90b-32af-819e-d8dd6bb391f9"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "profile_state_report.profiles.[*].timers.[*].single.departure_date_time": {
+          "known_keys": [
+            "17798dd9-823f-3118-98e6-b9f384c84783",
+            "5e85b868-d63f-39b8-afe8-d1a1e33473e6",
+            "7004d1b2-11ed-3fac-930c-46be92ebe26a",
+            "855a8fd1-2971-3652-85da-3f76da76619c"
+          ],
+          "capability": "charging",
+          "utc_datetime": true
+        },
+        "timers.[*].single.departure_date_time": {
+          "known_keys": [
+            "138b23ca-85ea-314a-af52-6962148e366f",
+            "89112005-2e95-34ed-9eb1-1b6521b7a39b"
+          ],
+          "capability": "charging",
+          "utc_datetime": true
+        },
+        "doors.[*].open": {
+          "known_keys": [
+            "a1eb9722-4b70-3f57-88e6-a549e0480f56",
+            "a873b8c3-0f56-3ab6-a846-4574749ac795"
+          ],
+          "capability": "access",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "doors.[*].locked": {
+          "known_keys": [
+            "56b6ef8f-4af8-3b41-95bf-8db17527f12d",
+            "b525e89d-1032-3e98-aae7-a138efcb2aa0"
+          ],
+          "capability": "access",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "doors.[*].safe": {
+          "known_keys": [
+            "29ce5685-6ff1-380c-8c85-6dca496f6f7e",
+            "e6a097af-c04e-3cd9-8ecf-3f892f312a7d"
+          ],
+          "capability": "access",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "doors.[*].state": {
+          "known_keys": [
+            "50cd8e22-72ec-3266-96a7-268ce5d1771b",
+            "b1fa453b-1e5b-391e-a535-a1082f4db926"
+          ],
+          "capability": "access",
+          "values": {
+            "VALID": "VALID",
+            "INVALID": "INVALID",
+            "UNSUPPORTED": "UNSUPPORTED",
+            "ERROR": "ERROR"
+          }
+        },
+        "doors.[*].position": {
+          "known_keys": [
+            "341b8505-e00b-3935-8999-e381016d11f2",
+            "bfdb7061-4630-3db1-87cc-a478675780d0"
+          ],
+          "capability": "access",
+          "values": {
+            "FIRST_ROW_LEFT": "FIRST_ROW_LEFT",
+            "FIRST_ROW_RIGHT": "FIRST_ROW_RIGHT",
+            "SECOND_ROW_LEFT": "SECOND_ROW_LEFT",
+            "SECOND_ROW_RIGHT": "SECOND_ROW_RIGHT",
+            "THIRD_ROW_LEFT": "THIRD_ROW_LEFT",
+            "THIRD_ROW_RIGHT": "THIRD_ROW_RIGHT"
+          }
+        },
+        "doors.[*].is_set": {
+          "known_keys": ["b60079d3-67da-3ac2-a471-5e755ccb15be"],
+          "capability": "access",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "windows.[*].open": {
+          "known_keys": [
+            "4b127ed5-8bca-3152-8def-60037e3278a5",
+            "f75ba52d-259e-3c0b-b0f8-3925866e280d"
+          ],
+          "capability": "access",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "windows.[*].state": {
+          "known_keys": [
+            "03c99068-2df2-3e8e-9355-f08e304b2656",
+            "73cc6e4b-2dd8-3c41-9985-87b125b4e71e"
+          ],
+          "capability": "access",
+          "values": {
+            "VALID": "VALID",
+            "INVALID": "INVALID",
+            "UNSUPPORTED": "UNSUPPORTED",
+            "ERROR": "ERROR"
+          }
+        },
+        "windows.[*].position": {
+          "known_keys": [
+            "b932e36f-5017-3001-94fa-69e23d85db9a",
+            "cf0d0cef-00b2-3a59-944d-ce677f960bff"
+          ],
+          "capability": "access",
+          "values": {
+            "FIRST_ROW_LEFT": "FIRST_ROW_LEFT",
+            "FIRST_ROW_RIGHT": "FIRST_ROW_RIGHT",
+            "SECOND_ROW_LEFT": "SECOND_ROW_LEFT",
+            "SECOND_ROW_RIGHT": "SECOND_ROW_RIGHT",
+            "THIRD_ROW_LEFT": "THIRD_ROW_LEFT",
+            "THIRD_ROW_RIGHT": "THIRD_ROW_RIGHT"
+          }
+        },
+        "windows.[*].percent_open": {
+          "known_keys": [
+            "4dfb991d-ef83-3c2a-a18d-9d02561d617d",
+            "702c60f0-ab4a-397a-b848-424cdd2732e6"
+          ],
+          "capability": "access",
+          "min": 0,
+          "max": 100,
+          "unit": "%"
+        },
+        "windows.[*].is_set": {
+          "known_keys": ["fbc258c9-7905-3ee4-95eb-485e91146153"],
+          "capability": "access",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "plug_states.[*].plug_connection_state": {
+          "known_keys": ["aa839791-9aaa-3d6f-8a73-f7d32f649e9c"],
+          "capability": "charging",
+          "values": {
+            "PLUG_CONNECTION_STATE_CONNECTED": "PLUG_CONNECTION_STATE_CONNECTED",
+            "PLUG_CONNECTION_STATE_DISCONNECTED": "PLUG_CONNECTION_STATE_DISCONNECTED"
+          }
+        },
+        "plug_states.[*].lock_state": {
+          "known_keys": ["1a3c205d-d9ea-3b5e-aab4-9b448ebbb486"],
+          "capability": "charging",
+          "values": {
+            "PLUG_LOCK_STATE_LOCKED": "PLUG_LOCK_STATE_LOCKED",
+            "PLUG_LOCK_STATE_UNLOCKED": "PLUG_LOCK_STATE_UNLOCKED"
+          }
+        },
+        "plug_states.[*].flap_lock_state": {
+          "known_keys": ["a8462bf0-ec85-3f93-a6f3-83ad31681e5f"],
+          "capability": "charging",
+          "values": {
+            "FLAP_LOCK_STATE_LOCKED": "FLAP_LOCK_STATE_LOCKED",
+            "FLAP_LOCK_STATE_UNLOCKED": "FLAP_LOCK_STATE_UNLOCKED"
+          }
+        },
+        "plug_states.[*].infrastructure_state": {
+          "known_keys": ["aa703eda-569c-3790-93cd-8bf57c2c0337"],
+          "capability": "charging",
+          "values": {
+            "INFRASTRUCTURE_STATE_UNAVAILABLE": "INFRASTRUCTURE_STATE_UNAVAILABLE",
+            "INFRASTRUCTURE_STATE_READY": "INFRASTRUCTURE_STATE_READY",
+            "INFRASTRUCTURE_STATE_ACTIVE": "INFRASTRUCTURE_STATE_ACTIVE"
+          }
+        },
+        "plug_states.[*].plug_position": {
+          "known_keys": ["a44dc807-404a-33a9-8719-b1014c96cff3"],
+          "capability": "charging",
+          "values": {
+            "PLUGPOSITION_FRONTLEFT1": "PLUGPOSITION_FRONTLEFT1",
+            "PLUGPOSITION_FRONTLEFT2": "PLUGPOSITION_FRONTLEFT2",
+            "PLUGPOSITION_FRONTRIGHT1": "PLUGPOSITION_FRONTRIGHT1",
+            "PLUGPOSITION_FRONTRIGHT2": "PLUGPOSITION_FRONTRIGHT2",
+            "PLUGPOSITION_REARLEFT1": "PLUGPOSITION_REARLEFT1",
+            "PLUGPOSITION_REARLEFT2": "PLUGPOSITION_REARLEFT2",
+            "PLUGPOSITION_REARRIGHT1": "PLUGPOSITION_REARRIGHT1",
+            "PLUGPOSITION_REARRIGHT2": "PLUGPOSITION_REARRIGHT2",
+            "PLUGPOSITION_FRONT": "PLUGPOSITION_FRONT"
+          }
+        },
+        "service_maintenances.[*].service_type": {
+          "known_keys": [
+            "57a100c5-94b2-385b-a82d-d30e57e01c5b",
+            "d61f9690-3d27-3865-8b8f-025093cdc640"
+          ],
+          "capability": "service",
+          "token": true
+        },
+        "service_maintenances.[*].due_in_time.current_value": {
+          "known_keys": [
+            "9d2ccdae-d0b7-32f8-a5ca-011dfb6fccb3",
+            "d08c771e-0beb-3daf-8d24-49a5bb56e93c"
+          ],
+          "capability": "service",
+          "min": -3650,
+          "max": 3650
+        },
+        "service_maintenances.[*].due_in_time.unit": {
+          "known_keys": [
+            "13f500a4-6eda-3e4e-83c1-a601845888a0",
+            "d40230e3-5627-313f-b6b3-d7274e63f3bc"
+          ],
+          "capability": "service",
+          "token": true
+        },
+        "service_maintenances.[*].due_in_time.state": {
+          "known_keys": ["46f7512d-02df-39e2-bde4-34b22dc682f2"],
+          "capability": "service",
+          "values": {
+            "VALID": "VALID",
+            "INVALID": "INVALID",
+            "UNSUPPORTED": "UNSUPPORTED",
+            "ERROR": "ERROR"
+          }
+        },
+        "service_maintenances.[*].due_in_distance.current_value": {
+          "known_keys": [
+            "26bfafa1-4494-384b-a3f8-8f294ad041fa",
+            "4fe86875-6953-3114-aadc-b0f1db501b97"
+          ],
+          "capability": "service",
+          "min": -100000,
+          "max": 100000
+        },
+        "service_maintenances.[*].due_in_distance.unit": {
+          "known_keys": [
+            "161e93ac-1fc3-363f-a679-d90454ec8fb2",
+            "8fd81f9d-4341-3f55-aeff-7179b2feefe8"
+          ],
+          "capability": "service",
+          "token": true
+        },
+        "service_maintenances.[*].due_in_distance.state": {
+          "known_keys": ["d6c12995-1481-3f84-9c47-8a6e9426f7b8"],
+          "capability": "service",
+          "values": {
+            "VALID": "VALID",
+            "INVALID": "INVALID",
+            "UNSUPPORTED": "UNSUPPORTED",
+            "ERROR": "ERROR"
+          }
+        },
+        "battery_state_report.cruising_ranges.[*].range": {
+          "known_keys": [
+            "0a14579b-cf62-39b6-9bba-e333abcde58b",
+            "70b701be-b1df-334b-9759-a2a49c48785e",
+            "c2b3bc79-bede-3fce-b36e-d1e2678ced8a",
+            "c7e31dd1-01f1-312b-b3ae-757f3ec8fd75"
+          ],
+          "capability": "vehicle_status",
+          "min": 0,
+          "max": 10000
+        },
+        "battery_state_report.cruising_ranges.[*].engine_type": {
+          "known_keys": [
+            "33430216-bd7b-3410-b3f1-7f8a14a5ab3b",
+            "c9203a5b-0fac-3423-a438-973cf67dc901",
+            "c92f946c-3dea-317f-88c7-620e4c15fe1c",
+            "d9d15909-a5cd-3085-87a7-fd4b6c87640c"
+          ],
+          "capability": "vehicle_status",
+          "values": {
+            "ENGINE_TYPE_GAS_CNG": "ENGINE_TYPE_GAS_CNG",
+            "ENGINE_TYPE_GAS_LPG": "ENGINE_TYPE_GAS_LPG",
+            "ENGINE_TYPE_PETROL_DIESEL": "ENGINE_TYPE_PETROL_DIESEL",
+            "ENGINE_TYPE_PETROL_GASOLINE": "ENGINE_TYPE_PETROL_GASOLINE",
+            "ENGINE_TYPE_TYPE_IS_ELECTRIC": "ENGINE_TYPE_TYPE_IS_ELECTRIC",
+            "ENGINE_TYPE_TYPE_IS_GAS": "ENGINE_TYPE_TYPE_IS_GAS",
+            "ENGINE_TYPE_TYPE_IS_PETROL": "ENGINE_TYPE_TYPE_IS_PETROL"
+          }
+        },
+        "battery_state_report.cruising_ranges.[*].unit": {
+          "known_keys": [
+            "59f4681b-6df3-30b1-99e0-2d959d60fdfd",
+            "6eea6340-29ae-3424-a4e6-91838d3d9369",
+            "f7a357e8-d31f-353b-9ea9-6dbbf4992e54",
+            "fc36a60e-1d31-3e3b-9d81-1e38a08a44c6"
+          ],
+          "capability": "vehicle_status",
+          "values": {
+            "RANGE_UNIT_KM": "RANGE_UNIT_KM",
+            "RANGE_UNIT_MI": "RANGE_UNIT_MI",
+            "RANGE_UNIT_MILES": "RANGE_UNIT_MILES"
+          }
+        },
+        "profile_state_report.profiles.[*].profile_id": {
+          "known_keys": [
+            "33f06cba-5e0f-3c54-ac38-6c1918e0dffb",
+            "8c4b43a9-b78b-380a-ad65-064d829ab1f9",
+            "a9468174-23e7-30d2-8bc2-51e8c52a58af",
+            "cbb5de64-5fa6-3cd2-825d-aaa2d8a784ad"
+          ],
+          "capability": "charging",
+          "min": 0,
+          "max": 1000000,
+          "integer": true
+        },
+        "profile_state_report.profiles.[*].minimum_soc": {
+          "known_keys": [
+            "03fc6a1a-29a9-3ec5-af18-40b4fdc4eb9b",
+            "90f2aad3-ee8f-3bd7-8713-9364fc7f0fa7",
+            "e747685e-4e50-3815-816a-03483364bd92",
+            "efd0f66c-0a0a-385f-95b7-9c6e13a8602d"
+          ],
+          "capability": "charging",
+          "values": {
+            "0": 0,
+            "10": 10,
+            "20": 20,
+            "30": 30,
+            "40": 40,
+            "50": 50
+          },
+          "unit": "%"
+        },
+        "profile_state_report.profiles.[*].target_soc": {
+          "known_keys": [
+            "3974d399-7d2c-35f6-b050-10cf4471980a",
+            "98006dd3-a38c-3a7a-8f76-242678d180d1",
+            "a63f0405-424a-39f0-bdbe-709565190c3e",
+            "ec71179b-066f-38cf-b83e-0350bfa2096b"
+          ],
+          "capability": "charging",
+          "values": {
+            "50": 50,
+            "60": 60,
+            "70": 70,
+            "80": 80,
+            "90": 90,
+            "100": 100
+          },
+          "unit": "%"
+        },
+        "profile_state_report.profiles.[*].max_charge_current": {
+          "known_keys": [
+            "2957784a-da3c-3b30-9b82-031316c471c3",
+            "3cac5072-b69c-322c-9ed9-b058328d8fcf",
+            "4aa7149c-be98-3976-8cc0-a36779779d40",
+            "c0c92327-c1b1-317d-b55e-c823db67002f"
+          ],
+          "capability": "charging",
+          "values": {
+            "MAX_CHARGE_CURRENT_MAX": "MAX_CHARGE_CURRENT_MAX",
+            "MAX_CHARGE_CURRENT_REDUCED": "MAX_CHARGE_CURRENT_REDUCED"
+          }
+        },
+        "profile_state_report.profiles.[*].profile_options.auto_unlock_ac": {
+          "known_keys": [
+            "0065e7c4-1f7e-3cf0-beca-657e61c72fb3",
+            "38e85a4d-e3b1-3731-aa8d-f96270f19461",
+            "403bcbf6-d681-330a-897a-21122c042a6f",
+            "fafb9920-0623-3e8a-8385-a74499920ae2"
+          ],
+          "capability": "charging",
+          "values": {
+            "AUTO_UNLOCK_AC_OFF": "AUTO_UNLOCK_AC_OFF",
+            "AUTO_UNLOCK_AC_PERMANENT": "AUTO_UNLOCK_AC_PERMANENT",
+            "AUTO_UNLOCK_AC_ONCE": "AUTO_UNLOCK_AC_ONCE"
+          }
+        },
+        "profile_state_report.profiles.[*].profile_options.use_private_current_enabled": {
+          "known_keys": [
+            "105416e2-4788-32de-a64a-c62f36cd0da2",
+            "421f9b94-997b-3723-bdcc-b60fc6d02928",
+            "588e3c88-170e-381e-822a-2781f1c71535",
+            "ffd76981-f2a8-3f1a-8752-10d3693cc4fc"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "profile_state_report.profiles.[*].timers.[*].timer_id": {
+          "known_keys": [
+            "600598b8-8331-37fd-9542-eca4f99d7de2",
+            "6a68ac19-8fd5-3603-9ce7-b93d337d0cc3",
+            "79e5e077-5931-3447-b41f-389dac3b1cce",
+            "9f3019a5-0e17-323c-be0e-ac73bcd6ab6b"
+          ],
+          "capability": "charging",
+          "min": 0,
+          "max": 1000000,
+          "integer": true
+        },
+        "profile_state_report.profiles.[*].timers.[*].activation_state": {
+          "known_keys": [
+            "0806db0b-8df8-35b0-a6c6-bd38c7e0d191",
+            "12e0f6f8-5928-3a3d-b295-6b8a67b9aa9f",
+            "5a62ef40-27d2-3dd7-a251-a1b8c498db9d",
+            "6d9b412b-a8f5-3954-ad6c-62a89f442b8a"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "profile_state_report.profiles.[*].timers.[*].charge_option": {
+          "known_keys": [
+            "10ccf810-7738-3976-ad9e-9866068f7aa3",
+            "4707cdfc-6e85-30f9-b213-265315b7ca21",
+            "d641b228-b8fb-379c-97ef-f9181bdcfe9b",
+            "fe99f266-837f-301f-9295-3837efc471c5"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "profile_state_report.profiles.[*].timers.[*].clima_option": {
+          "known_keys": [
+            "2cad090b-df21-36e9-8d4b-29fde7c0730f",
+            "964701ba-880d-3586-9fbe-883a0367f6d4",
+            "995fedf1-68ac-300c-9fa8-8e5127414706",
+            "fd9d2123-7b50-3c65-9b53-2f5c596ba217"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "profile_state_report.profiles.[*].preferred_charging_times.[*].id": {
+          "known_keys": [
+            "098a8055-4fcc-3119-8974-7bb42faa2e36",
+            "2361babf-1d31-351a-9711-5e19ec32a9c0",
+            "8c77e5c6-06d9-3718-bd2d-29312b17d3a0",
+            "a79a14f8-74de-3269-9b7e-248463584ef0"
+          ],
+          "capability": "charging",
+          "min": 0,
+          "max": 1000000,
+          "integer": true
+        },
+        "profile_state_report.profiles.[*].preferred_charging_times.[*].start_time": {
+          "known_keys": [
+            "38153e97-d33d-3a4b-b290-e715a1aafe2a",
+            "478de476-1471-3f5a-a9de-58dc87e32e1b",
+            "e73621e5-05bf-3e8f-8fe2-c830a6359768",
+            "f3c33b3d-5e71-309b-a36e-6f65e9567b6e"
+          ],
+          "capability": "charging",
+          "clock": true
+        },
+        "profile_state_report.profiles.[*].preferred_charging_times.[*].end_time": {
+          "known_keys": [
+            "3ad09928-265a-38c5-8136-afc025cdce22",
+            "5aaefb7d-18d1-3c7b-b830-109d93d76aa9",
+            "b10e1c34-da10-33b6-aca6-a433bc18970d",
+            "ba44770a-dcb6-3d4f-8846-dbe01b844a86"
+          ],
+          "capability": "charging",
+          "clock": true
+        },
+        "profile_state_report.profiles.[*].preferred_charging_times.[*].is_activated": {
+          "known_keys": [
+            "08499e8c-bb6d-3098-b4b4-a25c25ef4a15",
+            "196a3794-7634-3f70-9da5-59cb7b75d7a5",
+            "60d4f304-037b-35e5-b8ef-b8cf439b46ba",
+            "664588c9-c954-3513-ad61-34f78b895b49"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "timers.[*].timer_id": {
+          "known_keys": [
+            "3bee8e35-a977-35c6-8edc-e42a15ed5151",
+            "d2fc3ad9-5cba-39e7-847f-99ef232bdbd0"
+          ],
+          "capability": "charging",
+          "min": 0,
+          "max": 1000000,
+          "integer": true
+        },
+        "timers.[*].activation_state": {
+          "known_keys": [
+            "18a0cdb2-d690-334b-9208-42a17e63b0dc",
+            "c299ad4d-fc34-3662-9c33-6f4aa436db46"
+          ],
+          "capability": "charging",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        },
+        "consumption_values.[*].speed_threshold_index": {
+          "capability": "vehicle_status",
+          "min": 0,
+          "max": 1000000,
+          "integer": true
+        },
+        "consumption_values.[*].consumption": {
+          "capability": "vehicle_status",
+          "min": 0,
+          "max": 1000000
+        },
+        "consumption_values.[*].consumption_value_type": {
+          "capability": "vehicle_status",
+          "values": {
+            "CONSUMPTION_VALUE_TYPE_PSD": "CONSUMPTION_VALUE_TYPE_PSD",
+            "CONSUMPTION_VALUE_TYPE_REAL": "CONSUMPTION_VALUE_TYPE_REAL"
+          }
+        },
+        "aggregated_driver_notifications.[*].notification_id": {
+          "capability": "vehicle_status",
+          "min": 0,
+          "max": 1000000,
+          "integer": true
+        },
+        "aggregated_driver_notifications.[*].is_history_notification": {
+          "capability": "vehicle_status",
+          "values": {
+            "true": true,
+            "false": false
+          }
+        }
+      },
       "observations": {
         "9da735bb-c5d5-39f8-bf53-0fa2a367aa8f": {
           "field": "charging_state",
@@ -1078,8 +1666,7 @@
       "delivery": "existing_poll",
       "priority": 0,
       "response_paths": [
-        "climatisation.climatisationStatus.value.climatisationState",
-        "climatisation.auxiliaryHeatingStatus.value.climatisationState"
+        "climatisation.climatisationStatus.value.climatisationState"
       ],
       "legacy_compatible": true
     },
@@ -1090,8 +1677,7 @@
       "delivery": "manual",
       "priority": 30,
       "response_paths": [
-        "climatisation.climatisationStatus.value.climatisationState",
-        "climatisation.auxiliaryHeatingStatus.value.climatisationState"
+        "climatisation.climatisationStatus.value.climatisationState"
       ],
       "legacy_compatible": true
     },

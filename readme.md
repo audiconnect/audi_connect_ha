@@ -36,6 +36,8 @@ A successful cloud refresh does not mean the vehicle has sent new data. An accep
 > [!IMPORTANT]
 > Audi has changed its legacy login in affected regions. Where Home Assistant offers the interactive myAudi Auth0/PKCE login, open the displayed link in a private browser window, sign in and copy the complete redirected localhost callback URL into the Home Assistant form. An unable-to-connect page is expected. Never share this URL. See [authentication status #903](https://github.com/audiconnect/audi_connect_ha/issues/903).
 
+For European Auth0 accounts, you can also choose **E-mail and password (no browser needed)**. The password is used only for the sign-in; the entry retains the resulting refresh token, not the password. If Audi requires a captcha or another interactive check, use the browser sign-in. This method was developed and verified in [VW Group Connect](https://github.com/its-me-prash/vwgroup-connect-ha/pull/2377) by @its-me-prash and contributed to [Audi Connect upstream](https://github.com/audiconnect/audi_connect_ha/pull/928) under MIT.
+
 Manual installation: copy the complete `custom_components/audiconnect/` directory from the intended release into your Home Assistant `custom_components/` directory and restart. Do not mix files from different versions.
 
 Use **Configure** on the existing integration to adjust options. See the [V2 configuration and control reference](docs/V2_USER_GUIDE.md) for legacy API level, settings, services and dashboard examples.

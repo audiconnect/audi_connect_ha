@@ -471,3 +471,109 @@ def test_location_current_readback_is_bound_to_exact_active_profile():
     row["captured"] = now.isoformat()
     assert reconcile_readback(record, vehicle, now)
     assert record.readback_observed_at == now.timestamp()
+
+
+def test_active_profile_target_refuses_changed_location_but_named_target_remains():
+    vehicle = car()
+    vehicle.active_charging_profile_id = 2
+    profiles = [{"id": 2, "targetSOC_pct": 70}, {"id": 3, "targetSOC_pct": 90}]
+    obj = engine(
+        {
+            "chargingProfiles": {
+                "chargingProfilesStatus": {
+                    "value": {"profiles": profiles, "vehiclePositionedInProfileID": 3}
+                }
+            }
+        }
+    )
+    with pytest.raises(ValueError, match="location changed"):
+        asyncio.run(build(obj, vehicle, "charging_profile_update", {"value": 80}))
+    body = asyncio.run(
+        build(obj, vehicle, "charging_profile_update", {"value": 80, "profile_id": 2})
+    )
+    assert body == {"profile": {"id": 2, "targetSOC_pct": 80}}
+
+
+def test_named_profile_target_readback_uses_exact_id_not_global_or_active_profile():
+    from datetime import UTC, datetime, timedelta
+
+    from custom_components.audiconnect.v3.command_journal import CommandRecord
+    from custom_components.audiconnect.v3.command_readback import (
+        configure_readback,
+        optimistic_expiry,
+        reconcile_readback,
+    )
+
+    vehicle = car()
+    now = datetime.now(UTC)
+    record = CommandRecord.begin(
+        "charging",
+        "set_location_charge_target",
+        "cariad.charging.profiles",
+        (now - timedelta(seconds=10)).timestamp(),
+    )
+    record.observe_http(200)
+    configure_readback(record, {"profile_id": 2, "value": 80})
+    assert optimistic_expiry(record) is None
+    assert CommandRecord.restore(record.snapshot()).readback_values == ["2:80"]
+    row = {
+        "value": {
+            "active_profile_id": 3,
+            "profiles": [
+                {"id": 2, "targetSOC_pct": 70},
+                {"id": 3, "targetSOC_pct": 80},
+            ],
+        },
+        "captured": now.isoformat(),
+        "observed": now.isoformat(),
+        "family": "cariad",
+        "status": "verified",
+    }
+    vehicle.readings["charging_profile_context_detail"] = row
+    assert not reconcile_readback(record, vehicle, now)
+    row["value"]["profiles"][0]["targetSOC_pct"] = 80
+    row["value"]["profiles"].append({"id": 2, "targetSOC_pct": 80})
+    assert not reconcile_readback(record, vehicle, now)
+    row["value"]["profiles"].pop()
+    row["captured"] = (now - timedelta(seconds=20)).isoformat()
+    assert not reconcile_readback(record, vehicle, now)
+    row["captured"] = now.isoformat()
+    assert reconcile_readback(record, vehicle, now)
+    assert record.readback_observed_at == now.timestamp()
+
+
+def test_external_power_preference_requires_native_boolean_readback():
+    from datetime import UTC, datetime, timedelta
+
+    from custom_components.audiconnect.v3.command_journal import CommandRecord
+    from custom_components.audiconnect.v3.command_readback import (
+        configure_readback,
+        reconcile_readback,
+    )
+
+    vehicle = car()
+    now = datetime.now(UTC)
+    record = CommandRecord.begin(
+        "climate",
+        "set_settings",
+        "cariad.climate.settings",
+        (now - timedelta(seconds=10)).timestamp(),
+    )
+    record.observe_http(200)
+    field = "climatisationWithoutExternalPower"
+    configure_readback(record, {field: False})
+    assert CommandRecord.restore(record.snapshot()).readback_values == [False]
+    row = {
+        "value": False,
+        "captured": now.isoformat(),
+        "observed": now.isoformat(),
+        "family": "eu_data_act",
+        "status": "verified",
+    }
+    vehicle.readings[field] = row
+    assert not reconcile_readback(record, vehicle, now)
+    row["family"] = "cariad"
+    row["value"] = None
+    assert not reconcile_readback(record, vehicle, now)
+    row["value"] = False
+    assert reconcile_readback(record, vehicle, now)

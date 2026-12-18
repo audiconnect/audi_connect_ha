@@ -157,6 +157,20 @@ class V3Auth:
         if not ready:
             raise RuntimeError("Audi account login temporarily unavailable")
 
+    def note_native_read_rejection(
+        self, family, method, status, generation, *, command_preparation=False
+    ) -> None:
+        """Only primary Auth0 status reads can request shared session renewal."""
+        if (
+            self.uses_auth0
+            and family == "cariad"
+            and method == "GET"
+            and status == 401
+            and not command_preparation
+            and generation is not None
+        ):
+            self._connection.note_native_auth_rejection(generation)
+
     def _save_refresh(self, refresh: str) -> None:
         if self.entry.data.get(CONF_REFRESH_TOKEN) != refresh:
             self.hass.config_entries.async_update_entry(

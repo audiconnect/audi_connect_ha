@@ -61,9 +61,14 @@ def keep_newest_position(
         return True
     if capture_age_minutes(new, now) is None:
         return False
-    return datetime.fromisoformat(new.replace("Z", "+00:00")) >= datetime.fromisoformat(
-        old.replace("Z", "+00:00")
-    )
+    incoming_stamp = datetime.fromisoformat(new.replace("Z", "+00:00"))
+    previous_stamp = datetime.fromisoformat(old.replace("Z", "+00:00"))
+    if incoming_stamp == previous_stamp:
+        # A contradictory coordinate at the same capture is not newer evidence.
+        return parked_coordinates(
+            incoming.get("latitude"), incoming.get("longitude")
+        ) == parked_coordinates(previous.get("latitude"), previous.get("longitude"))
+    return incoming_stamp > previous_stamp
 
 
 def observe_parking(vehicle, profile, reply, operation):
