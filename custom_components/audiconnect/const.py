@@ -59,10 +59,19 @@ REGIONS: dict[int, str] = {
 
 AUTH0_REGIONS: set[str] = {REGION_EUROPE, REGION_CANADA}
 
+# The headless e-mail + password sign-in (auth0_headless.py) was verified end to
+# end on a European myAudi account only, so it is offered there and nowhere else.
+AUTH0_HEADLESS_REGIONS: set[str] = {REGION_EUROPE}
+
 
 def uses_auth0(region: str | None) -> bool:
     """Return whether the region uses the interactive Auth0 login."""
     return (region or REGION_EUROPE) in AUTH0_REGIONS
+
+
+def offers_headless_auth0(region: str | None) -> bool:
+    """Return whether the region may sign in with e-mail and password."""
+    return (region or REGION_EUROPE) in AUTH0_HEADLESS_REGIONS
 
 
 def entry_uses_auth0(entry_data: Mapping[str, Any]) -> bool:
@@ -93,6 +102,7 @@ __all__ = [
     "API_LEVELS",
     "AUTH0_REFRESH_TOKEN_PREFIX",
     "AUTH0_REDIRECT_URI",
+    "AUTH0_HEADLESS_REGIONS",
     "AUTH0_REGIONS",
     "CONF_ACTION",
     "CONF_API_LEVEL",
@@ -132,5 +142,6 @@ __all__ = [
     "REGIONS",
     "UPDATE_SLEEP",
     "entry_uses_auth0",
+    "offers_headless_auth0",
     "uses_auth0",
 ]

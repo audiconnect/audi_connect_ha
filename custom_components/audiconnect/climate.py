@@ -75,11 +75,8 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
     # warn when both are provided.
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
-    # The api_level 1 payload truncates the target to a whole number
-    # (int(temp_c)), so a half-degree step would advertise a precision the car
-    # never receives. api_level 0 keeps the fraction, but the step has to hold
-    # for both.
-    _attr_target_temperature_step = 1.0
+    # Both api levels send half degrees, which is what the car stores.
+    _attr_target_temperature_step = 0.5
     _attr_min_temp = _MIN_TEMP_C
     _attr_max_temp = _MAX_TEMP_C
 
@@ -91,6 +88,7 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
         super().__init__(coordinator, vehicle)
         self._attr_unique_id = entity_unique_id(vehicle, "climate", "climatisation")
         self._attr_native_target_temperature = _DEFAULT_TEMP_C
+        self._pending_target: float | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -119,6 +117,16 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
     def native_target_temperature(self) -> float | None:
         """Prefer what the car reports over what we last asked for."""
         reported = getattr(self._vehicle, "climatisation_target_temperature", None)
+        # A target set while off is only sent on the next start, so it must win
+        # over the car's older value until the car reports it back.
+        if self._pending_target is not None:
+            if (
+                isinstance(reported, (int, float))
+                and float(reported) == self._pending_target
+            ):
+                self._pending_target = None
+            else:
+                return self._pending_target
         if isinstance(reported, (int, float)):
             return float(reported)
         return self._attr_native_target_temperature
@@ -164,12 +172,25 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
         else:
             await self.async_turn_on()
 
-    async def async_turn_on(self) -> None:
+    async def async_turn_on(self, *, force_temperature: bool = False) -> None:
         connection = self.coordinator.account.connection
-        # Only temp_c is sent: the service prefers temp_f when both are given,
-        # so passing a converted Fahrenheit value would quantise the 0.5 step.
+        # Some CARIAD cars accept start only with no body: use stored car
+        # settings when explicitly enabled. Never silently override user temp.
+        entry = getattr(self.coordinator, "config_entry", None)
+        options = getattr(entry, "options", {}) if entry is not None else {}
+        data = getattr(entry, "data", {}) if entry is not None else {}
+        quick_start = bool(options.get("climate_quick_start", False))
+        service = getattr(connection, "_audi_service", None)
+        modern_api = (
+            bool(getattr(service, "uses_auth0", False)) or data.get("api_level", 0) == 1
+        )
+        temperature = (
+            None
+            if quick_start and modern_api and not force_temperature
+            else self.native_target_temperature
+        )
         if not await connection.start_climate_control(
-            self._vehicle.vin, temp_c=self.native_target_temperature
+            self._vehicle.vin, temp_c=temperature
         ):
             raise HomeAssistantError(
                 "Failed to start climatisation; see the log for details"
@@ -188,11 +209,14 @@ class AudiClimate(AudiEntity, ClimateEntity, RestoreEntity):
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is None:
             return
         self._attr_native_target_temperature = float(temperature)
+        self._pending_target = float(temperature)
         self.async_write_ha_state()
         # Re-send only if it is already running, so setting a temperature while
         # off does not start the car climatising.
         if self._is_running:
-            await self.async_turn_on()
+            # An explicit temperature change must never be silently discarded
+            # by the optional bodyless quick-start mode.
+            await self.async_turn_on(force_temperature=True)
 
 
 __all__ = ["AudiClimate", "async_setup_entry"]
