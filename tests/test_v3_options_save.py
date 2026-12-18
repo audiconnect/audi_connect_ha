@@ -614,3 +614,33 @@ async def test_application_options_hide_engineering_without_losing_preferences()
         {"v3_vehicle_dashboard": True, "v3_development_workbench": False}
     )
     assert result["data"] == {**original, "v3_vehicle_dashboard": True}
+
+
+@pytest.mark.asyncio
+async def test_data_act_configuration_uses_real_optional_rate_limit(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from custom_components.audiconnect.v3.data_act_auth import DataActPortalLogin
+    from custom_components.audiconnect.v3.quota import RateLimit
+
+    flow = OptionsFlowHandler()
+    flow.handler = "test-audi-entry"
+    flow._test_entry = SimpleNamespace(
+        data={"region": "BE"}, options={"runtime_version": "v3_climate"}
+    )
+    flow.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(
+            async_get_known_entry=lambda _id: flow._test_entry
+        )
+    )
+    session = MagicMock()
+    session.__aenter__.return_value = session
+    monkeypatch.setattr("aiohttp.ClientSession", MagicMock(return_value=session))
+    authenticate = AsyncMock()
+    monkeypatch.setattr(DataActPortalLogin, "authenticate", authenticate)
+    result = await flow.async_step_data_act_credentials(
+        {"email": "owner@example.invalid", "password": "synthetic-password"}
+    )
+    assert result["data"]["v3_data_act_enabled"]
+    assert isinstance(authenticate.await_args.args[0], RateLimit)
+    session.__aexit__.assert_awaited_once()

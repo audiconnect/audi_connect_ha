@@ -1336,12 +1336,12 @@ class OptionsFlowHandler(OptionsFlow):
         """Use the existing bounded portal authenticator, with an isolated session."""
         from aiohttp import ClientSession, CookieJar
         from .v3.data_act_auth import DataActPortalLogin
-        from .v3.quota import QuotaBudget
+        from .v3.quota import RateLimit
 
         country = (self.config_entry.data.get(CONF_REGION) or "DE").upper()
         async with ClientSession(cookie_jar=CookieJar()) as session:
             login = DataActPortalLogin(session, email, password, country)
-            await login.authenticate(QuotaBudget(reserve=0))
+            await login.authenticate(RateLimit())
 
     async def async_step_data_act_credentials(
         self, user_input: dict[str, Any] | None = None

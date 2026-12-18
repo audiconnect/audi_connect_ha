@@ -138,7 +138,9 @@ async def test_portal_reader_is_bounded_and_never_refetches_old_delivery():
         side_effect=[
             {"Identifier": "existing"},
             [older, latest, empty],
+            {"Identifier": "existing"},
             [older],
+            {"Identifier": "existing"},
             [latest],
         ]
     )
@@ -152,7 +154,7 @@ async def test_portal_reader_is_bounded_and_never_refetches_old_delivery():
     assert await client.latest(VIN) is None
     assert await client.latest(VIN) is None
     assert client._get.await_count == 1
-    assert client._json.await_count == 4
+    assert client._json.await_count == 6
 
 
 @pytest.mark.asyncio
@@ -180,6 +182,7 @@ async def test_portal_empty_notices_preserve_acknowledged_delivery_provenance():
         side_effect=[
             {"Identifier": "existing"},
             [real, empty, empty, old, equal, future, invalid],
+            {"Identifier": "existing"},
             [empty, old],
             None,
         ]
@@ -746,6 +749,8 @@ async def test_intermediate_success_does_not_reset_portal_reauthentication_guard
     async def listing(path, **kwargs):
         response.status = 200
         assert await client._get(path, limit=100) == b"{}"
+        if "/metadata/" in path:
+            return {"Identifier": "other" if other in path else "existing"}
         if other in path:
             return []
         response.status = 401
@@ -782,8 +787,11 @@ async def test_portal_delivery_states_and_future_delivery_guard():
             None,
             {"Identifier": "existing"},
             [{"name": "future.zip", "createdOn": "2099-01-01T00:00:00+00:00"}],
+            {"Identifier": "existing"},
             [{"name": "new_no_content_found.zip", "createdOn": now.isoformat()}],
+            {"Identifier": "existing"},
             [{"name": "real.zip", "createdOn": now.isoformat()}],
+            {"Identifier": "existing"},
             [{"name": "real.zip", "createdOn": now.isoformat()}],
         ]
     )
@@ -882,9 +890,7 @@ async def test_delivery_is_retried_until_status_acknowledges_it():
     now = datetime.now(UTC)
     listing = [{"name": "new.zip", "createdOn": now.isoformat()}]
     client = DataActClient(None)
-    client._json = AsyncMock(
-        side_effect=[{"Identifier": "existing"}, listing, listing, listing]
-    )
+    client._json = AsyncMock(side_effect=[{"Identifier": "existing"}, listing] * 3)
     client._get = AsyncMock(return_value=archive({"vin": VIN, "Data": [sample("52")]}))
     first = await client.latest(VIN)
     second = await client.latest(VIN)
@@ -1747,11 +1753,24 @@ async def test_empty_subscription_after_throttle_clears_recovery(resource):
     )
     client = DataActClient(session)
     if resource == "list":
-        client._identifiers[VIN] = "existing"
+        real_json = client._json
+
+        async def metadata_then_list(path, **kwargs):
+            if "/metadata/" in path:
+                return {"Identifier": "existing"}
+            return await real_json(path, **kwargs)
+
+        client._json = metadata_then_list
     now = datetime.now(UTC)
     client.quota.observe(429, {"Retry-After": "0"}, now - timedelta(seconds=1))
-    assert await client.latest(VIN) is None
-    assert client.delivery_states[VIN] == "subscription_unavailable"
+    if resource == "list":
+        with pytest.raises(DataActUnavailable):
+            await client.latest(VIN)
+        assert client.delivery_states[VIN] == "unavailable"
+        assert client.failures[VIN]["reason"] == "listing_unavailable"
+    else:
+        assert await client.latest(VIN) is None
+        assert client.delivery_states[VIN] == "subscription_unavailable"
     assert client.quota.retry_at is None
     assert client.quota.rate_limit_streak == 0
     assert client.quota.rate_limit_checkpoint() == {}
@@ -1904,7 +1923,7 @@ async def test_portal_migration_data_reads_use_new_host_and_refuse_redirect():
         await client._get("/proxy_api/test", limit=100)
     session.get.assert_called_once_with(
         "https://eu-data-act.vwgroup-datahub.com/proxy_api/test",
-        headers=None,
+        headers={"User-Agent": "HA_audiconnect"},
         allow_redirects=False,
     )
 
@@ -2119,8 +2138,10 @@ async def test_acknowledged_zip_retains_content_state_on_repeat_and_recovery(has
         side_effect=[
             {"Identifier": "existing"},
             listing,
+            {"Identifier": "existing"},
             listing,
             DataActUnavailable("temporary failure"),
+            {"Identifier": "existing"},
             listing,
         ]
     )
@@ -2718,3 +2739,296 @@ def test_catalog_rejects_duplicate_indexed_dictionary_uuid():
     family["profile_state_report.profiles.[*].minimum_soc"]["known_keys"].append(first)
     with pytest.raises(RegistryError, match="Ambiguous observation UUID"):
         CapabilityRegistry(raw)
+
+
+@pytest.mark.asyncio
+async def test_portal_combined_login_uses_only_reviewed_form():
+    from unittest.mock import AsyncMock, MagicMock
+
+    from custom_components.audiconnect.v3.data_act import PORTAL
+    from custom_components.audiconnect.v3.data_act_auth import (
+        CALLBACK,
+        IDENTITY,
+        DataActPortalLogin,
+    )
+
+    quota = MagicMock()
+    login = DataActPortalLogin(
+        None, "owner@example.invalid", "synthetic-password", "BE"
+    )
+    page = (
+        '<form method="post" action="/login/authenticate">'
+        '<input type="hidden" name="state" value="opaque">'
+        '<input type="email" name="username">'
+        '<input type="password" name="password">'
+        '<input type="hidden" name="marketingConsent" value="true">'
+        "</form>"
+    )
+    login._request = AsyncMock(
+        side_effect=[(IDENTITY + "/login", page), (PORTAL + CALLBACK, None)]
+    )
+    await login.authenticate(quota)
+    assert login._request.await_count == 2
+    login._request.assert_awaited_with(
+        "POST",
+        IDENTITY + "/login/authenticate",
+        quota,
+        {
+            "state": "opaque",
+            "username": "owner@example.invalid",
+            "password": "synthetic-password",
+        },
+        IDENTITY + "/login",
+    )
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "https://evil.invalid/login/authenticate",
+        "/signin-service/v1/consent/users/id",
+        "/login/identifier",
+    ],
+)
+def test_combined_login_rejects_unreviewed_target(target):
+    from custom_components.audiconnect.v3.data_act_auth import IDENTITY, _combined_form
+
+    form = (
+        f'<form action="{target}"><input type="hidden" name="state" value="opaque">'
+        '<input type="text" name="username"><input type="password" name="password"></form>'
+    )
+    with pytest.raises(DataActUnavailable):
+        _combined_form(form, IDENTITY + "/login")
+
+
+@pytest.mark.asyncio
+async def test_subscription_metadata_rotates_without_native_state_change():
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+
+    client = DataActClient(None)
+    client._json = AsyncMock(
+        side_effect=[
+            {
+                "items": [
+                    {"Identifier": "old", "Frequency": "15mins", "Status": "EXPIRED"},
+                    {"Identifier": "first", "Frequency": "15mins"},
+                ]
+            },
+            [],
+            [{"Identifier": "second", "Frequency": "15mins"}],
+            [],
+        ]
+    )
+    client._get = AsyncMock()
+    assert await client.latest(VIN) is None
+    assert "/first/list" in client._json.await_args.args[0]
+    assert await client.latest(VIN) is None
+    assert "/second/list" in client._json.await_args.args[0]
+    client._get.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_subscription_and_transport_failure_are_not_missing_request():
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+
+    client = DataActClient(None)
+    client._json = AsyncMock(
+        side_effect=[
+            [
+                {"Frequency": "15mins", "Identifier": "first"},
+                {"Frequency": "15mins", "Identifier": "second"},
+            ],
+            DataActUnavailable(
+                "sensitive-example", reason="portal_server_error", http_status=503
+            ),
+            {"Identifier": "existing"},
+            [],
+        ]
+    )
+    for reason, status in (
+        ("ambiguous_subscription", None),
+        ("portal_server_error", 503),
+    ):
+        with pytest.raises(DataActUnavailable):
+            await client.latest(VIN)
+        assert client.delivery_states[VIN] == "unavailable"
+        assert client.failures[VIN] == {
+            "stage": "metadata",
+            "reason": reason,
+            "http_status": status,
+        }
+    assert await client.latest(VIN) is None
+    assert VIN not in client.failures
+
+
+@pytest.mark.asyncio
+async def test_active_subscription_missing_listing_retains_delivery_evidence():
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+
+    client = DataActClient(None)
+    created = datetime.now(UTC)
+    client._identifiers[VIN] = "existing"
+    client.acknowledge(VIN, (created, "good.zip", True))
+    client._json = AsyncMock(side_effect=[{"Identifier": "existing"}, None])
+    with pytest.raises(DataActUnavailable):
+        await client.latest(VIN)
+    assert client.delivery_states[VIN] == "unavailable"
+    assert (
+        client.delivery_diagnostics[VIN]["portal_file_created"] == created.isoformat()
+    )
+    assert client.failures[VIN] == {
+        "stage": "listing",
+        "reason": "listing_unavailable",
+        "http_status": 404,
+    }
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"identifier": "legacy"}, "legacy"),
+        (
+            {"requests": [{"Identifier": "current", "Frequency": "15mins"}]},
+            "current",
+        ),
+        (
+            [
+                {
+                    "Identifier": "past",
+                    "Frequency": "15mins",
+                    "EndDate": "2000-01-01T00:00:00Z",
+                }
+            ],
+            None,
+        ),
+        ([{"Identifier": "daily", "Frequency": "24hours"}], None),
+        ([], None),
+    ],
+)
+def test_subscription_resolution_uses_reported_expiry_and_frequency(payload, expected):
+    from custom_components.audiconnect.v3.data_act import subscription_identifier
+
+    assert subscription_identifier(payload, datetime.now(UTC)) == expected
+
+
+def test_marketing_callback_never_redirects_to_unknown_destination():
+    from urllib.parse import urlencode
+
+    from custom_components.audiconnect.v3.data_act_auth import (
+        IDENTITY,
+        _marketing_callback,
+    )
+
+    target = IDENTITY + "/oidc/v1/oauth/client/callback"
+    query = urlencode({"callback": target})
+    landing = IDENTITY + "/v2/login/ui/marketing-consent?"
+    assert _marketing_callback(landing + query) == target
+    assert (
+        _marketing_callback(IDENTITY + "/signin-service/v1/consent/users/id?" + query)
+        is None
+    )
+    with pytest.raises(DataActUnavailable):
+        _marketing_callback(landing + urlencode({"callback": "https://evil.invalid/"}))
+
+
+@pytest.mark.asyncio
+async def test_null_json_does_not_assert_missing_subscription():
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+
+    client = DataActClient(None)
+    client._get = AsyncMock(return_value=b"null")
+    with pytest.raises(DataActUnavailable):
+        await client.latest(VIN)
+    assert client.delivery_states[VIN] == "unavailable"
+    assert client.failures[VIN] == {
+        "stage": "metadata",
+        "reason": "invalid_schema",
+        "http_status": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_removed_subscription_retires_only_its_failed_delivery():
+    from unittest.mock import AsyncMock
+
+    from custom_components.audiconnect.v3.data_act import DataActClient
+
+    client = DataActClient(None)
+    client._json = AsyncMock(return_value=None)
+    other = "WAUZZZ4M0MD123457"
+    path = f"/proxy_api/euda-apim/datadelivery/vehicles/{VIN}/old/download"
+    client._reauth_path = path
+    assert await client.latest(other) is None
+    assert client._reauth_path == path
+    assert await client.latest(VIN) is None
+    assert not client.reauth_pending
+
+
+@pytest.mark.asyncio
+async def test_combined_portal_login_walks_only_approved_requests():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from custom_components.audiconnect.v3.data_act import PORTAL
+    from custom_components.audiconnect.v3.data_act_auth import (
+        CALLBACK,
+        IDENTITY,
+        DataActPortalLogin,
+    )
+    from custom_components.audiconnect.v3.quota import RateLimit
+
+    session = MagicMock()
+    login = DataActPortalLogin(
+        session, "owner@example.invalid", "synthetic-password", "BE"
+    )
+
+    def reply(status, *, html="", location=None, cookies=None):
+        async def chunks(_size):
+            yield html.encode()
+
+        response = SimpleNamespace(
+            status=status,
+            headers={"Location": location} if location else {},
+            cookies=cookies or {},
+            content_length=len(html),
+            content=SimpleNamespace(iter_chunked=chunks),
+        )
+        context = MagicMock()
+        context.__aenter__.return_value = response
+        return context
+
+    session.request.side_effect = [
+        reply(
+            200,
+            html=(
+                '<form action="/login/authenticate">'
+                '<input type="hidden" name="state" value="opaque">'
+                '<input type="text" name="username">'
+                '<input type="password" name="password"></form>'
+            ),
+        ),
+        reply(302, location=PORTAL + "/login?state=" + login.state),
+        reply(302, location=PORTAL + CALLBACK),
+        reply(302, cookies={"access_token": "synthetic"}),
+    ]
+    await login.authenticate(RateLimit())
+    calls = session.request.call_args_list
+    assert len(calls) == 4
+    assert calls[1].args == ("POST", IDENTITY + "/login/authenticate")
+    assert calls[1].kwargs["data"] == {
+        "state": "opaque",
+        "username": "owner@example.invalid",
+        "password": "synthetic-password",
+    }
+    assert calls[-1].args == ("GET", PORTAL + CALLBACK)
+    assert calls[-1].kwargs["headers"]["User-Agent"] == "HA_audiconnect"
+    assert all(call.kwargs["allow_redirects"] is False for call in calls)
+    assert all(call.kwargs["data"] is None for call in (calls[0], *calls[2:]))

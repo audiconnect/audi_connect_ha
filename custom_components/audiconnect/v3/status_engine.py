@@ -159,6 +159,8 @@ class StatusEngine:
         states = getattr(client, "delivery_states", {})
         deliveries = {}
         delivery_metadata = []
+        failures = []
+        failure_rows = getattr(client, "failures", {})
         diagnostics = getattr(client, "delivery_diagnostics", {})
         mapped = selected = 0
         for car in self.vehicles.values():
@@ -166,6 +168,8 @@ class StatusEngine:
                 vehicle is not None and car is not vehicle
             ):
                 continue
+            if failure := failure_rows.get(car.vin.upper()):
+                failures.append(failure)
             metadata = diagnostics.get(car.vin.upper())
             if metadata is not None:
                 delivery_metadata.append(metadata)
@@ -249,6 +253,10 @@ class StatusEngine:
             if client is not None
             else 0,
             "delivery_states": deliveries,
+            "failures": sorted(
+                failures,
+                key=lambda row: (row["stage"], row["reason"], row["http_status"] or 0),
+            ),
             "mapped_observations": mapped,
             "selected_readings": selected,
         }
