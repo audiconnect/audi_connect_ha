@@ -30,11 +30,16 @@ def build(result=True):
     return account, service
 
 
-@pytest.mark.parametrize("result", [False, None])
-async def test_failed_connection_result_raises(result):
-    account, service = build(result)
-    with pytest.raises(HomeAssistantError, match="could not start climate control"):
+async def test_failed_connection_result_raises():
+    account, service = build(False)
+    with pytest.raises(HomeAssistantError, match="start climate control failed"):
         await account.start_climate_control(VIN, service)
+
+
+async def test_none_result_preserves_existing_dev_contract():
+    account, service = build(None)
+    await account.start_climate_control(VIN, service)
+    assert account.connection.start_climate_control.await_count == 1
 
 
 async def test_success_preserves_explicit_and_omitted_settings():
@@ -82,6 +87,6 @@ async def test_registered_service_propagates_the_account_result(monkeypatch, acc
     if accepted:
         await handler(service)
     else:
-        with pytest.raises(HomeAssistantError, match="could not start climate control"):
+        with pytest.raises(HomeAssistantError, match="start climate control failed"):
             await handler(service)
     assert account.connection.start_climate_control.await_count == 1
