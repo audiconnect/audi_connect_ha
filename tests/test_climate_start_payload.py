@@ -86,6 +86,21 @@ def test_supplied_temperature_still_sends_a_body() -> None:
     assert body["targetTemperatureUnit"] == "celsius"
 
 
+def test_half_degree_target_preserves_stored_settings() -> None:
+    service, api = _service(api_level=1)
+    _start(service, temp_c=22.5)
+    body = json.loads(api.calls[0]["data"])
+    assert body["targetTemperature"] == 22.5
+    assert body["windowHeatingEnabled"] is True
+    assert body["zoneFrontRightEnabled"] is True
+
+
+def test_fahrenheit_target_rounds_to_nearest_half_degree() -> None:
+    service, api = _service(api_level=1)
+    _start(service, temp_f=72.5)
+    assert json.loads(api.calls[0]["data"])["targetTemperature"] == 22.5
+
+
 def test_a_single_supplied_setting_is_enough_to_send_a_body() -> None:
     # Asking for one seat is still asking for something, so a body is sent.
     service, api = _service(api_level=1)
