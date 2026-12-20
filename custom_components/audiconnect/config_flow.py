@@ -1361,9 +1361,19 @@ class OptionsFlowHandler(OptionsFlow):
             else:
                 try:
                     await self._validate_data_act_credentials(email, password)
-                except DataActAuthorizationRequired:
+                except DataActAuthorizationRequired as err:
+                    _LOGGER.debug(
+                        "Data Act login validation failed: reason=%s http_status=%s",
+                        err.reason,
+                        err.http_status,
+                    )
                     errors["base"] = "data_act_authorization_required"
-                except DataActUnavailable:
+                except DataActUnavailable as err:
+                    _LOGGER.debug(
+                        "Data Act login validation failed: reason=%s http_status=%s",
+                        err.reason,
+                        err.http_status,
+                    )
                     errors["base"] = "data_act_unavailable"
                 else:
                     options.update(

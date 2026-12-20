@@ -241,6 +241,8 @@ data:
 
 This service action allows you to start the climate control with options for temperature, glass surface heating, and auto seat comfort.
 
+If the vehicle or its owning account cannot be resolved, or the connection rejects a climate start, the service raises a Home Assistant error instead of silently reporting success. This does not confirm physical execution.
+
 #### Parameters
 
 - **`vehicle`**: The Audi vehicle to perform the action on.

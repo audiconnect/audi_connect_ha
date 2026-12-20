@@ -1,6 +1,7 @@
 """Optional Audi owner-portal sign-in; independent of native Audi auth.
 
-Protocol reference: mikrohard/hass-vw-eu-data-act (MIT), api.py and const.py.
+Protocol references: mikrohard/hass-vw-eu-data-act and TommiG1/HA_VAG-EU-Data-Act
+v0.7.0 (MIT); portal-start/nonce behavior from the confirmed December migration.
 No consent grants, browser-cookie import, token exchange or native tokens.
 Only the official portal's registered Audi OIDC client and reviewed hosts.
 """
@@ -11,7 +12,7 @@ import asyncio
 import json
 import re
 from datetime import UTC, datetime
-from urllib.parse import urlencode, urljoin, urlsplit, parse_qs
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from aiohttp import ClientError
 from bs4 import BeautifulSoup
@@ -27,7 +28,11 @@ from .data_act import (
 )
 
 IDENTITY = "https://identity.vwgroup.io"
-CLIENT_ID = "cc29b87a-5e9a-4362-aecf-5adea6b01bbb@apps_vw-dilab_com"
+GROUP_IDENTITY = "https://group.identity.vwgroup.io"
+_IDENTITY_HOSTS = frozenset(
+    {urlsplit(IDENTITY).hostname, urlsplit(GROUP_IDENTITY).hostname}
+)
+_AUTH_START = "/services/redirect/authentication"
 CALLBACK = "/services/callbacklogin"
 _MARKETING_PAGE = "/v2/login/ui/marketing-consent"
 _MARKETING_SKIP = _MARKETING_PAGE + "/skip"
@@ -42,17 +47,49 @@ def _host(url):
         or parsed.username
         or parsed.password
         or parsed.port not in (None, 443)
-        or parsed.hostname
-        not in (
-            "identity.vwgroup.io",
-            PORTAL_HOST,
-            LEGACY_PORTAL_HOST,
-        )
+        or parsed.hostname not in (*_IDENTITY_HOSTS, PORTAL_HOST, LEGACY_PORTAL_HOST)
     ):
         raise DataActUnavailable(
             "Unexpected Data Act login destination", reason="unexpected_login_target"
         )
     return parsed.hostname
+
+
+def _portal_target(location):
+    """Use only the portal-issued Audi authorization request, including its nonce."""
+    target = urljoin(PORTAL, location)
+    if _host(target) == PORTAL_HOST:
+        parsed = urlsplit(target)
+        redirects = parse_qs(parsed.query).get("redirect", [])
+        if not parsed.path.endswith("/redirect.html") or len(redirects) != 1:
+            raise DataActUnavailable(
+                "Invalid portal login redirect", reason="portal_start_invalid_redirect"
+            )
+        target = redirects[0]
+    host = _host(target)
+    parsed = urlsplit(target)
+    query = parse_qs(parsed.query)
+    state = query.get("state", [])
+    if (
+        host not in _IDENTITY_HOSTS
+        or parsed.path not in {"/authorize", "/oidc/v1/authorize"}
+        or parsed.fragment
+        or query.get("response_type") != ["code"]
+        or query.get("redirect_uri")
+        not in ([PORTAL + "/login"], ["https://" + LEGACY_PORTAL_HOST + "/login"])
+        or len(query.get("client_id", [])) != 1
+        or len(state) != 1
+        or not re.fullmatch(r"[a-z]{2}__[a-z]{2}__AUDI", state[0])
+        or (
+            host == urlsplit(GROUP_IDENTITY).hostname
+            and len(query.get("nonce", [])) != 1
+        )
+    ):
+        raise DataActUnavailable(
+            "Invalid portal authorization request",
+            reason="portal_start_invalid_redirect",
+        )
+    return target, state[0]
 
 
 def _form(html, url, step):
@@ -80,7 +117,8 @@ def _form(html, url, step):
     action = form.get("action") if form else None
     target = urljoin(url, action or url.split("?", 1)[0])
     if (
-        _host(target) != "identity.vwgroup.io"
+        _host(target) not in _IDENTITY_HOSTS
+        or _host(target) != _host(url)
         or not urlsplit(target).path.startswith("/signin-service/")
         or not urlsplit(target).path.endswith("/login/" + step)
         or not all(fields.get(key) for key in ("hmac", "_csrf"))
@@ -95,13 +133,26 @@ def _form(html, url, step):
 def _combined_form(html, url):
     """Recognize a combined credentials form without authorizing other actions."""
     soup = BeautifulSoup(html, "html.parser")
+    auth0 = urlsplit(url).path == "/u/login"
     forms = soup.find_all("form")
+    if auth0:
+        forms = [
+            form
+            for form in forms
+            if form.find("input", attrs={"name": "username"})
+            and form.find("input", attrs={"name": "password"})
+        ]
     if len(forms) != 1:
         return None
     form = forms[0]
     if form.find("input", attrs={"name": "hmac"}) or re.search(r'"hmac"\s*:', html):
         return None
-    passwords = form.find_all("input", attrs={"name": "password", "type": "password"})
+    passwords = form.find_all("input", attrs={"name": "password"})
+    passwords = [
+        item
+        for item in passwords
+        if item.get("type", "password" if auth0 else "").lower() == "password"
+    ]
     names = [
         item.get("name")
         for item in form.find_all("input")
@@ -113,24 +164,41 @@ def _combined_form(html, url):
         return None
     value = state[0].get("value", "")
     action = form.get("action")
-    if not action or not 0 < len(value) <= 4096:
+    if not 0 < len(value) <= 4096:
         return None
-    target = urljoin(url, action)
+    if auth0:
+        # Universal Login expects its opaque state in both URL and form.
+        if (
+            names != ["username"]
+            or parse_qs(urlsplit(url).query).get("state") != [value]
+            or (action and urljoin(url, action) != url)
+        ):
+            raise DataActAuthorizationRequired(
+                "Unrecognized Universal Login form", reason="unrecognized_login_form"
+            )
+        target = url
+        fields = {"state": value, "action": "default"}
+    else:
+        if not action:
+            return None
+        target = urljoin(url, action)
+        fields = {"state": value}
     if (
-        _host(target) != "identity.vwgroup.io"
-        or urlsplit(target).path != "/login/authenticate"
+        _host(target) not in _IDENTITY_HOSTS
+        or _host(target) != _host(url)
+        or urlsplit(target).path not in {"/login/authenticate", "/u/login"}
     ):
         raise DataActAuthorizationRequired(
             "Unexpected combined sign-in target", reason="unexpected_login_target"
         )
-    return target, names[0], {"state": value}
+    return target, names[0], fields
 
 
 def _marketing_skip(url):
     """Recognize only the provider's optional Not now flow, never grant consent."""
     parsed = urlsplit(url)
     if (
-        _host(url) != "identity.vwgroup.io"
+        _host(url) not in _IDENTITY_HOSTS
         or parsed.path.rstrip("/") != _MARKETING_PAGE
         or parsed.fragment
     ):
@@ -147,7 +215,7 @@ def _marketing_skip(url):
 
 def _marketing_callback(url):
     parsed = urlsplit(url)
-    if _host(url) != "identity.vwgroup.io" or parsed.path.rstrip("/") not in {
+    if _host(url) not in _IDENTITY_HOSTS or parsed.path.rstrip("/") not in {
         _MARKETING_PAGE,
         "/consent/marketing",
         "/u/consent/marketing",
@@ -157,7 +225,7 @@ def _marketing_callback(url):
     if len(values) != 1:
         return None
     target = urljoin(url, values[0])
-    if _host(target) != "identity.vwgroup.io" or urlsplit(target).path not in {
+    if _host(target) != _host(url) or urlsplit(target).path not in {
         "/oidc/v1/oauth/client/callback",
         "/oidc/v1/oauth/client/callback/success",
     }:
@@ -174,22 +242,61 @@ class DataActPortalLogin:
         self.session = session
         self.email = email
         self.password = password
-        self.state = f"{country.lower()}__en__AUDI"
+        self.country = country.lower()
+        self.state = f"{self.country}__en__AUDI"
+
+    async def _authorize_target(self, quota):
+        """Start the portal's own login; its initial response binds the nonce."""
+        start = PORTAL + _AUTH_START + "?brand=AUDI&method=login"
+        referer = f"{PORTAL}/{self.country}/en/login.html"
+        quota.authorize(datetime.now(UTC))
+        async with self.session.request(
+            "GET",
+            start,
+            data=None,
+            headers={"Referer": referer, "User-Agent": PORTAL_USER_AGENT},
+            allow_redirects=False,
+        ) as response:
+            status = response.status
+            quota.observe(
+                status, response.headers, datetime.now(UTC), allow_redirect=True
+            )
+            if status in (301, 302, 303, 307, 308) and response.headers.get("Location"):
+                target, self.state = _portal_target(response.headers["Location"])
+                return target
+            # A migrated Audi account cannot complete the old synthetic
+            # authorize request without the portal's nonce. Do not retry
+            # credentials against a guessed identity provider.
+            raise DataActUnavailable(
+                "Data Act portal login start unavailable",
+                reason="rate_limited" if status == 429 else "portal_start_unavailable",
+                http_status=status,
+            )
 
     async def _request(self, method, url, quota, data=None, referer=None):
         for _ in range(10):
             host = _host(url)
             parsed = urlsplit(url)
-            marketing_skip = method == "POST" and url == IDENTITY + _MARKETING_SKIP
+            marketing_skip = (
+                method == "POST"
+                and host in _IDENTITY_HOSTS
+                and parsed.path == _MARKETING_SKIP
+                and not parsed.query
+                and not parsed.fragment
+            )
             if method == "POST":
                 if marketing_skip:
-                    if not referer or data != _marketing_skip(referer):
+                    if (
+                        not referer
+                        or _host(referer) != host
+                        or data != _marketing_skip(referer)
+                    ):
                         raise DataActAuthorizationRequired(
                             "Unexpected marketing interaction"
                         )
                 elif (
-                    parsed.path == "/login/authenticate"
-                    and host == "identity.vwgroup.io"
+                    parsed.path in {"/login/authenticate", "/u/login"}
+                    and host in _IDENTITY_HOSTS
                 ):
                     if (
                         not referer
@@ -197,13 +304,24 @@ class DataActPortalLogin:
                         or not isinstance(data, dict)
                         or "state" not in data
                         or "password" not in data
+                        or (
+                            parsed.path == "/u/login"
+                            and (
+                                url != referer
+                                or parse_qs(parsed.query).get("state")
+                                != [data["state"]]
+                                or data.get("action") != "default"
+                            )
+                        )
                     ):
                         raise DataActAuthorizationRequired(
                             "Unexpected combined sign-in request",
                             reason="unexpected_login_target",
                         )
                 elif (
-                    host != "identity.vwgroup.io"
+                    host not in _IDENTITY_HOSTS
+                    or not referer
+                    or _host(referer) != host
                     or not parsed.path.startswith("/signin-service/")
                     or not parsed.path.endswith(
                         ("/login/identifier", "/login/authenticate")
@@ -212,12 +330,12 @@ class DataActPortalLogin:
                     raise DataActAuthorizationRequired(
                         "Unexpected credential destination"
                     )
-            if host != "identity.vwgroup.io" and parsed.path not in (
+            if host not in _IDENTITY_HOSTS and parsed.path not in (
                 "/login",
                 CALLBACK,
             ):
                 raise DataActAuthorizationRequired("Unexpected portal callback")
-            if host != "identity.vwgroup.io" and (
+            if host not in _IDENTITY_HOSTS and (
                 parsed.path == "/login"
                 and parse_qs(parsed.query).get("state") != [self.state]
             ):
@@ -225,10 +343,10 @@ class DataActPortalLogin:
                     "Invalid Data Act authorization state", reason="invalid_auth_state"
                 )
             headers = {"Referer": referer} if referer else None
-            if host != "identity.vwgroup.io":
+            if host not in _IDENTITY_HOSTS:
                 headers = {**(headers or {}), "User-Agent": PORTAL_USER_AGENT}
             if marketing_skip:
-                headers = {**(headers or {}), "Origin": IDENTITY}
+                headers = {**(headers or {}), "Origin": f"https://{host}"}
             quota.authorize(datetime.now(UTC))
             async with self.session.request(
                 method,
@@ -295,19 +413,8 @@ class DataActPortalLogin:
     async def authenticate(self, quota):
         try:
             async with asyncio.timeout(45):
-                query = urlencode(
-                    {
-                        "client_id": CLIENT_ID,
-                        "response_type": "code",
-                        "scope": "openid cars profile",
-                        "state": self.state,
-                        "redirect_uri": PORTAL + "/login",
-                        "prompt": "login",
-                    }
-                )
-                url, html = await self._request(
-                    "GET", IDENTITY + "/oidc/v1/authorize?" + query, quota
-                )
+                target = await self._authorize_target(quota)
+                url, html = await self._request("GET", target, quota)
                 combined = _combined_form(html or "", url)
                 if combined is not None:
                     target, identifier, fields = combined
@@ -323,7 +430,11 @@ class DataActPortalLogin:
                 skip = _marketing_skip(url)
                 if skip is not None:
                     url, html = await self._request(
-                        "POST", IDENTITY + _MARKETING_SKIP, quota, skip, url
+                        "POST",
+                        f"https://{_host(url)}" + _MARKETING_SKIP,
+                        quota,
+                        skip,
+                        url,
                     )
                 elif callback := _marketing_callback(url):
                     url, html = await self._request("GET", callback, quota, referer=url)

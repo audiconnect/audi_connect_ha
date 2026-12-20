@@ -1794,6 +1794,26 @@ def test_portal_migration_does_not_widen_host_allowlist(url):
         _host(url)
 
 
+def _classic_portal_authorize(state):
+    from urllib.parse import urlencode
+
+    from custom_components.audiconnect.v3.data_act import PORTAL
+    from custom_components.audiconnect.v3.data_act_auth import IDENTITY
+
+    return (
+        IDENTITY
+        + "/oidc/v1/authorize?"
+        + urlencode(
+            {
+                "client_id": "synthetic-client",
+                "response_type": "code",
+                "redirect_uri": PORTAL + "/login",
+                "state": state,
+            }
+        )
+    )
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("legacy_hop", [False, True])
 @pytest.mark.parametrize("marketing", ["none", "skip", "repeat", "missing", "foreign"])
@@ -1850,6 +1870,7 @@ async def test_portal_migration_login_callback_and_credentials(legacy_hop, marke
     elif marketing == "foreign":
         initial_landing = marketing_url.replace("identity.vwgroup.io", "evil.invalid")
     responses = [
+        reply(302, location=_classic_portal_authorize(login.state)),
         reply(200, html=form(identifier)),
         reply(200, html=form(authenticate)),
         reply(302, location=initial_landing),
@@ -1882,7 +1903,7 @@ async def test_portal_migration_login_callback_and_credentials(legacy_hop, marke
         return
     await login.authenticate(MagicMock())
     calls = session.request.call_args_list
-    assert parse_qs(urlsplit(calls[0].args[1]).query)["redirect_uri"] == [
+    assert parse_qs(urlsplit(calls[1].args[1]).query)["redirect_uri"] == [
         "https://eu-data-act.vwgroup-datahub.com/login"
     ]
     assert calls[-1].args == ("GET", PORTAL + CALLBACK)
@@ -2764,6 +2785,9 @@ async def test_portal_combined_login_uses_only_reviewed_form():
         '<input type="hidden" name="marketingConsent" value="true">'
         "</form>"
     )
+    login._authorize_target = AsyncMock(
+        return_value=_classic_portal_authorize(login.state)
+    )
     login._request = AsyncMock(
         side_effect=[(IDENTITY + "/login", page), (PORTAL + CALLBACK, None)]
     )
@@ -3006,6 +3030,7 @@ async def test_combined_portal_login_walks_only_approved_requests():
         return context
 
     session.request.side_effect = [
+        reply(302, location=_classic_portal_authorize(login.state)),
         reply(
             200,
             html=(
@@ -3021,9 +3046,9 @@ async def test_combined_portal_login_walks_only_approved_requests():
     ]
     await login.authenticate(RateLimit())
     calls = session.request.call_args_list
-    assert len(calls) == 4
-    assert calls[1].args == ("POST", IDENTITY + "/login/authenticate")
-    assert calls[1].kwargs["data"] == {
+    assert len(calls) == 5
+    assert calls[2].args == ("POST", IDENTITY + "/login/authenticate")
+    assert calls[2].kwargs["data"] == {
         "state": "opaque",
         "username": "owner@example.invalid",
         "password": "synthetic-password",
@@ -3031,7 +3056,7 @@ async def test_combined_portal_login_walks_only_approved_requests():
     assert calls[-1].args == ("GET", PORTAL + CALLBACK)
     assert calls[-1].kwargs["headers"]["User-Agent"] == "HA_audiconnect"
     assert all(call.kwargs["allow_redirects"] is False for call in calls)
-    assert all(call.kwargs["data"] is None for call in (calls[0], *calls[2:]))
+    assert all(call.kwargs["data"] is None for call in (calls[0], calls[1], *calls[3:]))
 
 
 @pytest.mark.asyncio
@@ -3083,6 +3108,7 @@ async def test_portal_callback_without_access_cookie_requires_protected_read(
         return context
 
     session.request.side_effect = [
+        reply(302, location=_classic_portal_authorize(login.state)),
         reply(
             200,
             html=(
@@ -3114,8 +3140,8 @@ async def test_portal_callback_without_access_cookie_requires_protected_read(
         headers={"User-Agent": "HA_audiconnect"},
         allow_redirects=False,
     )
-    assert session.request.call_count == 4
-    assert session.request.call_args_list[1].args == (
+    assert session.request.call_count == 5
+    assert session.request.call_args_list[2].args == (
         "POST",
         IDENTITY + "/login/authenticate",
     )
@@ -3123,3 +3149,127 @@ async def test_portal_callback_without_access_cookie_requires_protected_read(
     assert quota.rate_limit_streak == (1 if status == 429 else 0)
     if status in (401, 429):
         assert quota.retry_at is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wrapped", [True, False])
+async def test_group_portal_start_preserves_nonce_and_auth0_state(wrapped):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from urllib.parse import urlencode
+
+    from custom_components.audiconnect.v3.data_act import PORTAL
+    from custom_components.audiconnect.v3.data_act_auth import (
+        CALLBACK,
+        GROUP_IDENTITY,
+        DataActPortalLogin,
+    )
+    from custom_components.audiconnect.v3.quota import RateLimit
+
+    session = MagicMock()
+    login = DataActPortalLogin(session, "owner@example.invalid", "synthetic", "BE")
+    authorize = (
+        GROUP_IDENTITY
+        + "/authorize?"
+        + urlencode(
+            {
+                "client_id": "portal-issued-client",
+                "response_type": "code",
+                "redirect_uri": PORTAL + "/login",
+                "state": login.state,
+                "nonce": "portal-issued-nonce",
+            }
+        )
+    )
+    target = authorize
+    if wrapped:
+        target = (
+            PORTAL
+            + "/content/euda/be/en/redirect.html?"
+            + urlencode({"redirect": authorize})
+        )
+    signin = GROUP_IDENTITY + "/u/login?state=opaque-login-state"
+
+    def reply(status, *, html="", location=None, cookies=None):
+        async def chunks(_size):
+            yield html.encode()
+
+        context = MagicMock()
+        context.__aenter__.return_value = SimpleNamespace(
+            status=status,
+            headers={"Location": location} if location else {},
+            cookies=cookies or {},
+            content_length=len(html),
+            content=SimpleNamespace(iter_chunked=chunks),
+        )
+        return context
+
+    session.request.side_effect = [
+        reply(302, location=target),
+        reply(302, location=signin),
+        reply(
+            200,
+            html=(
+                '<form method="post"><input type="hidden" name="state" '
+                'value="opaque-login-state"><input type="email" name="username">'
+                '<input type="password" name="password">'
+                '<button name="action" value="default">Continue</button></form>'
+            ),
+        ),
+        reply(302, location=PORTAL + "/login?state=" + login.state),
+        reply(302, location=PORTAL + CALLBACK),
+        reply(302, cookies={"access_token": "synthetic"}),
+    ]
+    await login.authenticate(RateLimit())
+    calls = session.request.call_args_list
+    assert calls[0].args == (
+        "GET",
+        PORTAL + "/services/redirect/authentication?brand=AUDI&method=login",
+    )
+    assert calls[0].kwargs["headers"]["Referer"] == PORTAL + "/be/en/login.html"
+    assert calls[1].args == ("GET", authorize)
+    assert calls[3].args == ("POST", signin)
+    assert calls[3].kwargs["data"] == {
+        "state": "opaque-login-state",
+        "action": "default",
+        "username": "owner@example.invalid",
+        "password": "synthetic",
+    }
+    assert calls[-1].args == ("GET", PORTAL + CALLBACK)
+    assert all(call.kwargs["allow_redirects"] is False for call in calls)
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["foreign", "no_nonce", "foreign_callback", "wrong_brand", "wrong_path"],
+)
+def test_portal_start_rejects_untrusted_authorization_target(change):
+    from urllib.parse import urlencode
+
+    from custom_components.audiconnect.v3.data_act import PORTAL
+    from custom_components.audiconnect.v3.data_act_auth import (
+        GROUP_IDENTITY,
+        _portal_target,
+    )
+
+    host = GROUP_IDENTITY
+    path = "/authorize"
+    params = {
+        "client_id": "portal-issued-client",
+        "response_type": "code",
+        "redirect_uri": PORTAL + "/login",
+        "state": "be__en__AUDI",
+        "nonce": "portal-nonce",
+    }
+    if change == "foreign":
+        host = "https://evil.invalid"
+    elif change == "no_nonce":
+        params.pop("nonce")
+    elif change == "foreign_callback":
+        params["redirect_uri"] = "https://evil.invalid/login"
+    elif change == "wrong_brand":
+        params["state"] = "be__en__VW"
+    elif change == "wrong_path":
+        path = "/unreviewed"
+    with pytest.raises(DataActUnavailable):
+        _portal_target(host + path + "?" + urlencode(params))
