@@ -503,6 +503,46 @@ function browserJourney() {
       root.textContent.includes("Parking map unavailable."),
       "Unavailable native map is explained instead of showing an empty panel",
     );
+    // On HA 20261125.5 the initial app does not expose loadCardHelpers.
+    // The existing partial-panel-resolver owns the lazy Lovelace module.
+    // The Location view must render after loading that module, not accept
+    // the unavailable fallback as a passing cold-start result.
+    const resolver = panel.closest("partial-panel-resolver");
+    let dashboardLoads = 0;
+    let unrelatedLoads = 0;
+    const savedLocation = location.href;
+    resolver.routerOptions = {
+      routes: {
+        unrelated: {
+          tag: "ha-panel-custom",
+          load: async () => {
+            unrelatedLoads++;
+          },
+        },
+        dashboard: {
+          tag: "ha-panel-lovelace",
+          load: async () => {
+            dashboardLoads++;
+            window.loadCardHelpers = helpers;
+          },
+        },
+      },
+    };
+    await panel.mountMap();
+    assert(dashboardLoads === 1, "Cold native dashboard module loaded once");
+    assert(unrelatedLoads === 0, "Only the Lovelace module is loaded");
+    assert(location.href === savedLocation, "Cold map does not navigate");
+    assert(root.querySelector("test-audi-map"), "Cold native map mounted");
+    assert(
+      mapConfig.entities[0] === "device_tracker.car",
+      "Cold native map remains scoped",
+    );
+    await panel.mountMap();
+    assert(dashboardLoads === 1, "Mounted map does not reload dashboard");
+    delete resolver.routerOptions;
+    panel.mapCard = null;
+    panel.mapKey = "";
+
     // HA can return a lazy native element before its reactive properties
     // are defined. A fresh configured instance must receive hass after upgrade.
     let nativeMapHass;
@@ -1190,7 +1230,7 @@ function fixture(width, theme, workspace, assetBase) {
     '<body data-result="PENDING">' +
     (workbench
       ? "<audiconnect-v3-panel></audiconnect-v3-panel>"
-      : "<audiconnect-vehicle-panel></audiconnect-vehicle-panel>") +
+      : "<partial-panel-resolver><audiconnect-vehicle-panel></audiconnect-vehicle-panel></partial-panel-resolver>") +
     '<script type="module">import "' +
     (workbench ? workbenchURL : vehicleURL) +
     '";' +

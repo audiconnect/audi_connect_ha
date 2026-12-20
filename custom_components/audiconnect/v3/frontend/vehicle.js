@@ -2834,6 +2834,34 @@ class AudiVehiclePanel extends HTMLElement {
     try {
       let helpers;
       try {
+        if (
+          typeof window.loadCardHelpers !== "function" &&
+          !customElements.get("hui-map-card")
+        ) {
+          // Older HA frontends expose card helpers only when Lovelace loads.
+          // Reuse the native router's existing Lovelace module loader without
+          // navigating, creating a dashboard, or guessing bundle URLs.
+          const resolver = this.closest("partial-panel-resolver");
+          const routes = resolver?.routerOptions?.routes || {};
+          const route = Object.values(routes).find(
+            (candidate) =>
+              candidate?.tag === "ha-panel-lovelace" &&
+              typeof candidate.load === "function",
+          );
+          if (route) {
+            let timeout;
+            try {
+              await Promise.race([
+                route.load(),
+                new Promise((resolve) => {
+                  timeout = window.setTimeout(resolve, 5000);
+                }),
+              ]);
+            } finally {
+              window.clearTimeout(timeout);
+            }
+          }
+        }
         helpers = await window.loadCardHelpers?.();
       } catch {
         // The native map may already be registered outside Lovelace.
