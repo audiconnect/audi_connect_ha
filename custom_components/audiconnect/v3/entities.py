@@ -231,15 +231,19 @@ class V3BaseEntity(CoordinatorEntity[V3CleanCoordinator]):
         return result
 
     @property
-    def device_info(self) -> DeviceInfo:
+    def _device_model(self) -> str | None:
         name = self.vehicle.model.removeprefix("Audi ").strip()
         if name and self.vehicle.model_year:
             name = f"{name} {self.vehicle.model_year}"
+        return name or None
+
+    @property
+    def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.vehicle.vin.lower())},
             manufacturer="Audi",
             name=self.vehicle.name,
-            model=name or None,
+            model=self._device_model,
             serial_number=self.vehicle.vin.upper(),
         )
 
@@ -1743,10 +1747,14 @@ class V3ModelSensor(V3BaseEntity, SensorEntity):
             from homeassistant.helpers import device_registry as dr
 
             registry = dr.async_get(self.hass)
-            device = registry.async_get_device(
-                identifiers={(DOMAIN, self.vehicle.vin.lower())}
-            )
-            model = self.device_info.get("model")
+            identifier = (DOMAIN, self.vehicle.vin.lower())
+            lookup = getattr(registry, "async_get_device_by_identifier", None)
+            if lookup is not None:
+                device = lookup(identifier, self.coordinator.config_entry.entry_id)
+            else:
+                # The supported HA 2026.7 floor predates the scoped lookup.
+                device = registry.async_get_device(identifiers={identifier})
+            model = self._device_model
             if device is not None and model and device.model != model:
                 registry.async_update_device(device.id, model=model)
         super()._handle_coordinator_update()

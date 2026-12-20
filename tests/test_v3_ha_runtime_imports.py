@@ -165,6 +165,10 @@ async def test_v3_setup_keeps_optional_channel_only_after_valid_inventory(
         assert not coordinator.last_update_success
         setup_panel.assert_awaited_once_with(hass)
 
+    assert hass.async_add_executor_job.await_args_list[0].args == (
+        integration._preload_v3_contracts,
+        True,
+    )
     hass.config_entries.async_update_entry.assert_called_once_with(
         entry, options=expected_options
     )
@@ -269,3 +273,50 @@ async def test_single_application_registration_and_multi_account_unload(monkeypa
     entries[0].options["v3_vehicle_dashboard"] = False
     await dashboard.async_remove_vehicle_dashboard(hass, "second")
     remove.assert_called_once_with(hass, "audiconnect-vehicles", warn_if_unknown=False)
+
+
+async def test_contract_catalogs_preload_outside_event_loop(monkeypatch):
+    import asyncio
+    import threading
+
+    from custom_components.audiconnect import _preload_v3_contracts
+    from custom_components.audiconnect.v3.api_value_mappings import _route_mappings
+    from custom_components.audiconnect.v3.attribute_contracts import (
+        attribute_contracts,
+        binary_contracts,
+    )
+    from custom_components.audiconnect.v3.product_contract import product_inventory
+
+    loaders = (
+        attribute_contracts,
+        binary_contracts,
+        _route_mappings,
+        product_inventory,
+    )
+    names = {
+        "attribute_contracts.json",
+        "binary_contracts.json",
+        "api_value_mappings.json",
+        "product_entities.json",
+    }
+    loop_thread = threading.get_ident()
+    reads = []
+    original = Path.read_text
+
+    def track(path, *args, **kwargs):
+        if path.name in names:
+            reads.append((path.name, threading.get_ident()))
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", track)
+    for loader in loaders:
+        loader.cache_clear()
+    await asyncio.to_thread(_preload_v3_contracts, False)
+    assert [name for name, _ in reads] == ["product_entities.json"]
+    await asyncio.to_thread(_preload_v3_contracts, True)
+    # Subsequent platform initialization and polling must be cache-only.
+    for loader in loaders:
+        assert loader()
+    assert {name for name, _ in reads} == names
+    assert len(reads) == len(names)
+    assert all(thread != loop_thread for _, thread in reads)

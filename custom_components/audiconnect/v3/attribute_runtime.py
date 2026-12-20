@@ -518,6 +518,30 @@ def _merge_observation(previous, row, now):
     # Keep the same capture boundary until a strictly newer event resolves
     # the conflict. Never retain either conflicting value as last known.
     if previous.get("reason") == "conflicting_source_values":
+        # Old persisted conflicts may not have their field-level evidence.
+        # Compare subsequent reviewed samples in memory; never treat either
+        # schedule as verified or persist the sample itself.
+        from .structured_details import TIMER_DETAIL_PATHS, timer_conflict_fields
+
+        if (
+            incoming is not None
+            and not new_invalid
+            and row.get("family") == "cariad"
+            and row.get("path") in TIMER_DETAIL_PATHS.values()
+            and isinstance(row.get("value"), dict)
+        ):
+            sample = previous.get("_timer_conflict_sample")
+            fields = (
+                timer_conflict_fields(sample, row)
+                if sample and not _same_observation_value(sample, row)
+                else None
+            )
+            marker = {**previous, "_timer_conflict_sample": row}
+            if fields:
+                marker["timer_conflict_fields"] = sorted(
+                    set(previous.get("timer_conflict_fields", ())) | set(fields)
+                )
+            return _retain_history(marker, previous, row, now)
         return _retain_history(previous, previous, row, now)
     conflict = {
         "value": None,
@@ -536,6 +560,7 @@ def _merge_observation(previous, row, now):
 
     if (fields := timer_conflict_fields(previous, row)) is not None:
         conflict["timer_conflict_fields"] = fields
+        conflict["_timer_conflict_sample"] = row
     return _retain_history(conflict, previous, row, now)
 
 

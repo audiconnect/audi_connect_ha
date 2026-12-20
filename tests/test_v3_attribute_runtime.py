@@ -1461,3 +1461,60 @@ def test_invalid_profile_list_withdraws_active_profile_without_inventing_zero():
     report(now + timedelta(seconds=2), rows)
     assert car1.active_charging_profile_id == 2
     assert car1.readings["active_charging_profile_target_soc"]["value"] == 80
+
+
+def test_restored_timer_conflict_collects_new_field_evidence_without_promoting():
+    from custom_components.audiconnect.v3.attribute_runtime import (
+        restore_status,
+        status_snapshot,
+    )
+    from custom_components.audiconnect.v3.capability_status import (
+        diagnostic_timer_conflicts,
+    )
+
+    vehicle, profile, now = car(), Profile(), datetime.now(UTC)
+    stamp = (now - timedelta(days=219)).isoformat()
+    key = "charging_timers_detail"
+    vehicle.readings.update(
+        restore_status(
+            {
+                key: {
+                    "value": None,
+                    "captured": stamp,
+                    "family": "cariad",
+                    "status": "invalid_value",
+                    "reason": "conflicting_source_values",
+                }
+            }
+        )
+    )
+    assert diagnostic_timer_conflicts(vehicle)[0]["changed_fields"] is None
+
+    def observe(enabled):
+        observe_read_only(
+            vehicle,
+            profile,
+            {
+                "chargingTimers": {
+                    "chargingTimersStatus": {
+                        "value": {
+                            "carCapturedTimestamp": stamp,
+                            "timers": [{"id": 1, "enabled": enabled}],
+                        }
+                    }
+                }
+            },
+            now,
+        )
+
+    observe(False)
+    assert diagnostic_timer_conflicts(vehicle)[0]["changed_fields"] is None
+    observe(True)
+    assert diagnostic_timer_conflicts(vehicle)[0]["changed_fields"] == [
+        "enabled",
+        "items",
+    ]
+    assert vehicle.readings[key]["value"] is None
+    persisted = status_snapshot(vehicle.readings, now=now)[key]
+    assert persisted["timer_conflict_fields"] == ["enabled", "items"]
+    assert "_timer_conflict_sample" not in persisted

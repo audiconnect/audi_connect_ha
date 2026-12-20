@@ -534,3 +534,38 @@ def test_registry_notifications_coalesce_and_keep_final_change(monkeypatch):
         assert calls == [True, True]
 
     asyncio.run(scenario())
+
+
+def test_model_update_uses_scoped_device_lookup_on_new_ha(monkeypatch):
+    from unittest.mock import Mock
+
+    from homeassistant.helpers import device_registry as dr
+    from custom_components.audiconnect.v3.entities import V3BaseEntity, V3ModelSensor
+
+    vin = "TESTVIN0000000001"
+    car = V3Vehicle(vin, "Audi", "Audi Q5", "q5", "DE", model_year="2020")
+    coordinator = NS(config_entry=NS(entry_id="account"))
+    entity = V3ModelSensor(coordinator, car)
+    entity.hass = NS()
+    device = NS(id="device", model="old")
+    registry = NS(
+        async_get_device_by_identifier=Mock(return_value=device),
+        async_update_device=Mock(),
+    )
+    monkeypatch.setattr(dr, "async_get", lambda _hass: registry)
+    monkeypatch.setattr(V3BaseEntity, "_handle_coordinator_update", lambda _self: None)
+    entity._handle_coordinator_update()
+    registry.async_get_device_by_identifier.assert_called_once_with(
+        ("audiconnect", vin.lower()), "account"
+    )
+    registry.async_update_device.assert_called_once_with("device", model="Q5 2020")
+
+    # Retain compatibility with the minimum supported HA version.
+    registry = NS(
+        async_get_device=Mock(return_value=device), async_update_device=Mock()
+    )
+    entity._handle_coordinator_update()
+    registry.async_get_device.assert_called_once_with(
+        identifiers={("audiconnect", vin.lower())}
+    )
+    registry.async_update_device.assert_called_once_with("device", model="Q5 2020")
