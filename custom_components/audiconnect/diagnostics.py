@@ -28,6 +28,7 @@ from .const import (
 # Fixed list of source state keys: report their presence, never their values.
 _OBSERVED_KEYS = (
     "stateOfCharge",
+    "electricRange",
     "chargingState",
     "chargingPower",
     "plugState",

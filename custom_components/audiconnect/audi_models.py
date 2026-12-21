@@ -232,6 +232,16 @@ class VehicleDataResponse:
             -1,
             ["charging", "batteryStatus", "value", "currentSOC_pct"],
         )
+        # rangeStatus (above) is refreshed only now and then, above all while
+        # charging, and its totalRange_km has been seen carrying miles on US
+        # accounts. batteryStatus comes with every charging update and is what
+        # the myAudi app shows (#931).
+        self._tryAppendStateWithTs(
+            data,
+            "electricRange",
+            -1,
+            ["charging", "batteryStatus", "value", "cruisingRangeElectric_km"],
+        )
         self._tryAppendStateWithTs(
             data,
             "chargingState",
