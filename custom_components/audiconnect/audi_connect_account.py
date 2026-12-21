@@ -2221,6 +2221,16 @@ class AudiConnectVehicle:
         return parse_int(self._vehicle.state.get("stateOfCharge")) is not None
 
     @property
+    def electric_range(self):
+        """Return electric range in km, from charging.batteryStatus"""
+        if self.electric_range_supported:
+            return parse_int(self._vehicle.state.get("electricRange"))
+
+    @property
+    def electric_range_supported(self):
+        return parse_int(self._vehicle.state.get("electricRange")) is not None
+
+    @property
     def remaining_charging_time(self):
         """Return remaining charging time"""
         if self.remaining_charging_time_supported:

@@ -434,6 +434,15 @@ SENSOR_DESCRIPTIONS: tuple[AudiSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
     ),
     AudiSensorEntityDescription(
+        key="electric_range",
+        attr_key="electric_range",
+        name="Electric range",
+        icon="mdi:map-marker-distance",
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        suggested_display_precision=0,
+    ),
+    AudiSensorEntityDescription(
         key="state_of_charge",
         attr_key="state_of_charge",
         name="State of charge",
