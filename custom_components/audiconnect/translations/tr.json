@@ -1,0 +1,341 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Hesap zaten yapılandırılmış",
+      "reauth_successful": "Yeniden kimlik doğrulama başarılı oldu",
+      "reconfigure_successful": "Yeniden yapılandırma başarılı oldu",
+      "device_auth_failed": "Audi ile cihaz oturum açma başlatılamadı. Lütfen daha sonra tekrar deneyin.",
+      "auth0_auth_failed": "Audi ile tarayıcı oturum açma başlatılamadı. Lütfen daha sonra tekrar deneyin."
+    },
+    "create_entry": {},
+    "error": {
+      "authorization_pending": "Oturum açma henüz algılanmadı. Tarayıcınızda isteği onaylayın, ardından Tamam'a basın.",
+      "device_auth_failed": "Cihaz oturum açma başarısız oldu. Lütfen yeniden başlatın.",
+      "cannot_connect": "Audi'ye ulaşılamadı. Lütfen tekrar deneyin.",
+      "invalid_credentials": "Geçersiz kimlik bilgileri",
+      "invalid_auth0_callback": "myAudi geri dönüş URL'si geçersiz veya farklı bir oturum açma denemesine ait.",
+      "auth0_denied": "Audi oturum açma işlemi iptal edildi veya reddedildi.",
+      "auth0_auth_failed": "Audi yetkilendirme kodunu reddetti. Oturum açmayı yeniden başlatın.",
+      "unexpected": "Beklenmeyen hata"
+    },
+    "step": {
+      "user": {
+        "title": "Audi Connect",
+        "description": "Hesap seçeneklerinizi belirleyin. Sonraki ekranda tarayıcıda Audi hesabınızla oturum açacaksınız.",
+        "data": {
+          "spin": "S-PIN",
+          "region": "Bölge",
+          "scan_interval": "Tarama aralığı",
+          "api_level": "API Düzeyi"
+        },
+        "data_description": {
+          "spin": "Kilitleme/kilit açma ve motor çalıştırma gibi araç işlemleri için gereken isteğe bağlı S-PIN.",
+          "api_level": "Audi araçlarında API istek veri yapısı modele göre değişir. Yeni araçlar eski modellere kıyasla güncellenmiş bir veri yapısı kullanır. Bu ayar daha sonra Yeniden Yapılandır seçeneğinden değiştirilebilir."
+        }
+      },
+      "device": {
+        "title": "Audi ile oturum aç",
+        "description": "Home Assistant'a yetki vermek için aşağıdaki bağlantıyı açın ve Audi hesabınızla oturum açın:\n\n[{verification_uri}]({verification_uri})\n\nSizden bir kod istenirse şunu girin: **{user_code}**\n\nOnayladıktan sonra **Tamam**'a basın."
+      },
+      "auth0": {
+        "title": "Audi ile oturum aç",
+        "description": "[{authorization_url}]({authorization_url}) adresini gizli bir tarayıcı penceresinde açıp oturum açın. Ardından Audi, bağlanılamadı hatası gösterebilen bir localhost sayfasına yönlendirir; bu beklenen bir durumdur. Tarayıcı adres çubuğundaki tam URL'yi kopyalayıp aşağıya yapıştırın.",
+        "data": {
+          "callback_url": "myAudi geri dönüş URL'si"
+        }
+      },
+      "reauth_auth0": {
+        "title": "Audi ile yeniden kimlik doğrula",
+        "description": "[{authorization_url}]({authorization_url}) adresini gizli bir tarayıcı penceresinde açıp oturum açın. Ardından Audi, bağlanılamadı hatası gösterebilen bir localhost sayfasına yönlendirir; bu beklenen bir durumdur. Tarayıcı adres çubuğundaki tam URL'yi kopyalayıp aşağıya yapıştırın.",
+        "data": {
+          "callback_url": "myAudi geri dönüş URL'si"
+        }
+      },
+      "auth0_method": {
+        "title": "Audi ile oturum aç",
+        "description": "Audi hesabınızla nasıl oturum açacağınızı seçin.",
+        "menu_options": {
+          "auth0_headless": "E-posta ve parola (tarayıcı gerekmez)",
+          "auth0": "Tarayıcıda"
+        }
+      },
+      "auth0_headless": {
+        "title": "Audi ile oturum aç",
+        "description": "myAudi e-posta adresinizi ve parolanızı girin. Home Assistant doğrudan oturum açar ve parolanızı değil yalnızca elde edilen erişim belirtecini saklar. Audi captcha veya ek doğrulama isterse otomatik olarak tarayıcı oturum açma ekranına yönlendirilirsiniz.\n\nBu oturum açma yöntemi @its-me-prash tarafından geliştirilen VW Group Connect projesinden alınmıştır.",
+        "data": {
+          "username": "E-posta",
+          "password": "Parola"
+        }
+      },
+      "reauth_auth0_headless": {
+        "title": "Audi ile yeniden kimlik doğrula",
+        "description": "myAudi e-posta adresinizi ve parolanızı girin. Home Assistant doğrudan oturum açar ve parolanızı değil yalnızca elde edilen erişim belirtecini saklar. Audi captcha veya ek doğrulama isterse otomatik olarak tarayıcı oturum açma ekranına yönlendirilirsiniz.\n\nBu oturum açma yöntemi @its-me-prash tarafından geliştirilen VW Group Connect projesinden alınmıştır.",
+        "data": {
+          "username": "E-posta",
+          "password": "Parola"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Audi ile yeniden kimlik doğrula",
+        "description": "Audi yetkilendirmenizin süresi doldu. Aşağıdaki bağlantıyı açın ve yeniden oturum açın:\n\n{verification_uri}\n\nSizden bir kod istenirse şunu girin: **{user_code}**\n\nOnayladıktan sonra **Tamam**'a basın."
+      },
+      "reconfigure": {
+        "title": "Audi Connect Yapılandırmasını Güncelle",
+        "data": {
+          "spin": "S-PIN",
+          "region": "Bölge",
+          "api_level": "API Düzeyi"
+        },
+        "data_description": {
+          "spin": "Kilitleme/kilit açma gibi araç işlemleri için isteğe bağlı S-PIN.",
+          "region": "Audi Connect hesabınızla ilişkili bölge.",
+          "api_level": "Audi araçlarında API istek veri yapısı modele göre değişir. Yeni araçlar eski modellere kıyasla güncellenmiş bir veri yapısı kullanır."
+        }
+      },
+      "credentials": {
+        "title": "Audi ile oturum aç",
+        "description": "myAudi kullanıcı adınızı ve parolanızı girin.",
+        "data": {
+          "username": "Kullanıcı adı",
+          "password": "Parola"
+        }
+      },
+      "reauth_credentials": {
+        "title": "Audi ile yeniden kimlik doğrula",
+        "description": "Audi oturumunuz artık çalışmıyor. Kimlik bilgilerinizi yeniden girin.",
+        "data": {
+          "username": "Kullanıcı adı",
+          "password": "Parola"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "scan_initial": "Başlangıçta Bulut Güncellemesi",
+          "refresh_vehicle_data_after_action": "İşlem Sonrası Araç Verilerini Yenile",
+          "climate_quick_start": "Araçta kayıtlı ayarlarla klimayı hızlı başlat",
+          "update_sleep": "Bulut Yenileme Gecikmesi",
+          "scan_interval": "Tarama Aralığı",
+          "filter_vins": "Hariç Tutulan VIN'ler",
+          "edit_local_dealer": "Bayi ve yerel servis bilgilerini düzenle",
+          "experimental_commands": "Deneysel araç kontrollerini etkinleştir"
+        },
+        "title": "Audi Connect Seçenekleri",
+        "data_description": {
+          "scan_initial": "Başlangıçta hemen bir bulut güncellemesi gerçekleştirir.",
+          "climate_quick_start": "Klima kartı açıldığında araçta zaten kayıtlı ayarları kullanan gövdesiz bir CARIAD başlatma isteği gönderir. Home Assistant'ta gösterilen sıcaklığı göndermez. Yeni araçlar için isteğe bağlı geçici çözümdür; gerekmedikçe kapalı bırakın.",
+          "refresh_vehicle_data_after_action": "Her servis işleminden (ör. klima, kilit) sonra araç yenileme komutu gönderir. Araç bir komuttan sonra bulutla kendiliğinden haberleştiği için genellikle gerekmez. Her araç yenilemesi API istek sınırından düşer. Tepki süresini iyileştirmek için bunun yerine Bulut Yenileme Gecikmesini artırın.",
+          "update_sleep": "Bir servis işleminden sonra bulut verilerini yenilemeden önce beklenecek saniye sayısı. Daha uzun bir gecikme, aracın güncellenmiş durumunu buluta bildirmesi için daha fazla zaman tanır.",
+          "scan_interval": "Bulut yoklama güncellemeleri arasındaki dakika sayısı.",
+          "filter_vins": "Kurulumdan ve güncellemelerden hariç tutulacak virgülle ayrılmış VIN listesi.",
+          "edit_local_dealer": "Hiçbir Audi API isteği göndermeden bayi, servis randevusu ve garanti bilgilerini yerel olarak kaydetme formunu açar.",
+          "experimental_commands": "Kullanıcı tarafından tetiklenen ek CARIAD şarj, cam ısıtma ve uyandırma işlemlerini gösterir. Varsayılan olarak kapalıdır. Gerçek çalışmayı doğrulayın; HTTP 200 aracın işlemi gerçekleştirdiğinin kanıtı değildir."
+        }
+      },
+      "dealer_vehicle": {
+        "title": "Araç seçin",
+        "data": {
+          "vehicle": "Audi aracı"
+        }
+      },
+      "dealer": {
+        "title": "Bayi ve servis (yerel)",
+        "description": "Bilgiler Home Assistant içinde saklanır. Bu özellik Audi'den bayi bilgisi çekmez.",
+        "data": {
+          "dealer_name": "Bayi adı",
+          "dealer_city": "Şehir",
+          "dealer_address": "Adres",
+          "dealer_phone": "Telefon",
+          "dealer_website": "Web sitesi",
+          "next_service_date": "Sonraki servis randevusu",
+          "warranty_expiry": "Garanti bitiş tarihi",
+          "clear": "Bu aracın yerel bilgilerini kaldır"
+        }
+      }
+    },
+    "error": {
+      "invalid_dealer": "Tarih, web sitesi ve alan uzunluklarını kontrol edin.",
+      "invalid_vehicle": "Geçerli bir araç seçin."
+    },
+    "abort": {
+      "no_vehicle_available": "Şu anda yüklü bir Audi aracı yok."
+    }
+  },
+  "selector": {
+    "vehicle_actions": {
+      "options": {
+        "lock": "Kilitle",
+        "unlock": "Kilidi Aç",
+        "start_climatisation": "Klimayı Başlat (Eski)",
+        "stop_climatisation": "Klimayı Durdur",
+        "start_charger": "Şarjı Başlat",
+        "start_timed_charger": "Zamanlanmış Şarjı Başlat",
+        "stop_charger": "Şarjı Durdur",
+        "start_preheater": "Ön Isıtıcıyı Başlat (Eski)",
+        "stop_preheater": "Ön Isıtıcıyı Durdur",
+        "start_window_heating": "Cam Isıtmayı Başlat",
+        "stop_window_heating": "Cam Isıtmayı Durdur"
+      }
+    }
+  },
+  "services": {
+    "refresh_vehicle_data": {
+      "name": "Araç Verilerini Yenile",
+      "description": "Yalnızca buluttan veri çeken normal güncelleme mekanizmasının aksine, araç durumunun doğrudan güncellenmesini ister.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Yenilenecek Audi aracı."
+        }
+      }
+    },
+    "execute_vehicle_action": {
+      "name": "Araç İşlemini Çalıştır",
+      "description": "Araç üzerinde çeşitli işlemler gerçekleştirir.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "İşlemin yapılacağı Audi aracı."
+        },
+        "action": {
+          "name": "İşlem",
+          "description": "Araçta gerçekleştirilecek işlem. Kullanılabilir işlemler araca göre değişebilir.",
+          "example": "lock"
+        }
+      }
+    },
+    "start_climate_control": {
+      "name": "Klima Kontrolünü Başlat",
+      "description": "Sıcaklık, cam yüzeyi ısıtma ve otomatik koltuk konforu seçenekleriyle klima kontrolünü başlatır.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Klima kontrolünün başlatılacağı Audi aracı."
+        },
+        "temp_f": {
+          "name": "Hedef Sıcaklık (Fahrenheit)",
+          "description": "(İsteğe bağlı) Sıcaklığı °F cinsinden ayarlar. Belirtilmezse varsayılan 70°F olur. 'temp_c' değerini geçersiz kılar."
+        },
+        "temp_c": {
+          "name": "Hedef Sıcaklık (Celsius)",
+          "description": "(İsteğe bağlı) Sıcaklığı °C cinsinden ayarlar. Belirtilmezse varsayılan 21°C olur. 'temp_f' belirtilirse geçersiz kılınır."
+        },
+        "glass_heating": {
+          "name": "Cam Yüzeyi Isıtma",
+          "description": "(İsteğe bağlı) Cam yüzeyi ısıtmayı etkinleştirir veya devre dışı bırakır."
+        },
+        "seat_fl": {
+          "name": "Otomatik Koltuk Konforu: Ön Sol",
+          "description": "(İsteğe bağlı) Ön sol koltuk için Otomatik Koltuk Konforunu etkinleştirir veya devre dışı bırakır."
+        },
+        "seat_fr": {
+          "name": "Otomatik Koltuk Konforu: Ön Sağ",
+          "description": "(İsteğe bağlı) Ön sağ koltuk için Otomatik Koltuk Konforunu etkinleştirir veya devre dışı bırakır."
+        },
+        "seat_rl": {
+          "name": "Otomatik Koltuk Konforu: Arka Sol",
+          "description": "(İsteğe bağlı) Arka sol koltuk için Otomatik Koltuk Konforunu etkinleştirir veya devre dışı bırakır."
+        },
+        "seat_rr": {
+          "name": "Otomatik Koltuk Konforu: Arka Sağ",
+          "description": "(İsteğe bağlı) Arka sağ koltuk için Otomatik Koltuk Konforunu etkinleştirir veya devre dışı bırakır."
+        },
+        "climatisation_at_unlock": {
+          "name": "Kilit Açıldığında Klima",
+          "description": "(İsteğe bağlı) Aracın kilidi açıldığında klima kontrolünün devam etmesini etkinleştirir."
+        },
+        "climatisation_mode": {
+          "name": "Klima Modu",
+          "description": "(İsteğe bağlı) Maksimum konfor (Comfort) veya enerji tasarrufu (Economy). Varsayılan Comfort'tur."
+        }
+      }
+    },
+    "refresh_cloud_data": {
+      "name": "Bulut Verilerini Yenile",
+      "description": "Araç yenilemesi tetiklemeden güncel bulut verilerini çeker. Araç yakın zamanda bağlantı kurmadıysa veriler eski olabilir."
+    },
+    "start_auxiliary_heating": {
+      "name": "Yardımcı Isıtmayı Başlat",
+      "description": "Süre seçeneğiyle araçta yardımcı ısıtmayı başlatır.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Yardımcı ısıtmanın başlatılacağı Audi aracı."
+        },
+        "duration": {
+          "name": "Süre",
+          "description": "Yardımcı ısıtıcının kapanmadan önce çalışacağı dakika sayısı. Belirtilmezse varsayılan 20 dakikadır."
+        }
+      }
+    },
+    "set_location_charge_target": {
+      "name": "Konum Şarj Hedefini Ayarla",
+      "description": "Bir konum şarj profilinin hedef şarj durumunu ayarlar. Genel hedeften farklı olarak o konumda şarjın nerede duracağını fiilen belirleyen değer budur. Kalıcı bir ayardır; değiştirilene kadar o konumdaki her şarjda geçerlidir.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Audi aracı."
+        },
+        "profile_id": {
+          "name": "Profil",
+          "description": "Değiştirilecek şarj profili kimliği. Aracın şu anda park hâlinde olduğu profili değiştirmek için boş bırakın."
+        },
+        "target_soc": {
+          "name": "Hedef Şarj Durumu",
+          "description": "Bu konum için hedef şarj düzeyi (5'er adımlarla %20-100)."
+        }
+      }
+    },
+    "set_charge_mode": {
+      "name": "Şarj Modunu Ayarla",
+      "description": "Aracın hangi modda şarj olacağını belirler. Bu bir tercihtir; devam eden bir şarjı başlatmaz veya durdurmaz.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Şarj modunun ayarlanacağı Audi aracı."
+        },
+        "charge_mode": {
+          "name": "Şarj Modu",
+          "description": "manual fişe takıldığında her zaman şarj eder; timer yalnızca aracın zamanlanmış saatlerinde şarj eder."
+        }
+      }
+    },
+    "set_target_soc": {
+      "name": "Hedef Şarj Durumunu Ayarla",
+      "description": "Araç için hedef şarj durumunu (batarya %) ayarlar.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Hedef şarj düzeyinin ayarlanacağı Audi aracı."
+        },
+        "target_soc": {
+          "name": "Hedef Şarj Durumu",
+          "description": "Hedef şarj durumu yüzdesi (%20-100)."
+        }
+      }
+    },
+    "start_engine": {
+      "name": "Motoru Çalıştır",
+      "description": "Araç motorunu uzaktan çalıştırır. Yapılandırmada S-PIN ayarlanmış olmalıdır.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Motorunun çalıştırılacağı Audi aracı."
+        }
+      }
+    },
+    "stop_engine": {
+      "name": "Motoru Durdur",
+      "description": "Araç motorunu uzaktan durdurur.",
+      "fields": {
+        "device_id": {
+          "name": "Araç",
+          "description": "Motorunun durdurulacağı Audi aracı."
+        }
+      }
+    }
+  }
+}
