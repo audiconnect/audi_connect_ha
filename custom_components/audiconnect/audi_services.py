@@ -336,7 +336,8 @@ class AudiService:
         self._country = country
         self._language: str | None = None
         self._type = "Audi"
-        self._spin = spin
+        # Reconfiguring an entry without an S-PIN used to store "".
+        self._spin = spin or None
         self._homeRegion: dict[str, str] = {}
         self._homeRegionSetter = {}
         self.mbbOAuthBaseURL = None
