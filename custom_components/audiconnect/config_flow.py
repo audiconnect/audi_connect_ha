@@ -226,11 +226,7 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Persist a username/password entry (or update it on reauth)."""
         if self._reauth_entry is not None:
-            # Schedule the reload ourselves: async_update_reload_and_abort is
-            # deprecated (HA 2026.12) for entries that register an update
-            # listener, which this integration does.
-            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
-            return self.async_update_and_abort(
+            result = self.async_update_and_abort(
                 self._reauth_entry,
                 data={
                     **self._reauth_entry.data,
@@ -238,6 +234,12 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_PASSWORD: password,
                 },
             )
+            # Schedule the reload ourselves: async_update_reload_and_abort is
+            # deprecated (HA 2026.12) for entries that register an update
+            # listener, which this integration does. It must come after the
+            # update: the reload starts eagerly and reads the entry data at once.
+            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
+            return result
 
         await self.async_set_unique_id(username.lower())
         self._abort_if_unique_id_configured()
@@ -495,18 +497,19 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="device_auth_failed")
 
         if self._reauth_entry is not None:
-            # Schedule the reload ourselves (see _finish_password_login). A
-            # token reauth only changes the refresh token, which the
-            # update listener deliberately ignores, so the reload has to be
-            # scheduled here explicitly.
-            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
-            return self.async_update_and_abort(
+            result = self.async_update_and_abort(
                 self._reauth_entry,
                 data={
                     **self._reauth_entry.data,
                     CONF_REFRESH_TOKEN: refresh_token,
                 },
             )
+            # Schedule the reload ourselves (see _finish_password_login). A
+            # token reauth only changes the refresh token, which the
+            # update listener deliberately ignores, so the reload has to be
+            # scheduled here explicitly.
+            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
+            return result
 
         identifier = self._connection.account_identifier()
         if identifier:
@@ -558,9 +561,7 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
         reconfigure_entry = self._get_reconfigure_entry()
 
         if user_input is not None:
-            # Schedule the reload ourselves (see _finish_password_login).
-            self.hass.config_entries.async_schedule_reload(reconfigure_entry.entry_id)
-            return self.async_update_and_abort(
+            result = self.async_update_and_abort(
                 reconfigure_entry,
                 data_updates={
                     CONF_SPIN: user_input.get(CONF_SPIN),
@@ -568,6 +569,9 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_API_LEVEL: int(user_input[CONF_API_LEVEL]),
                 },
             )
+            # Schedule the reload ourselves (see _finish_password_login).
+            self.hass.config_entries.async_schedule_reload(reconfigure_entry.entry_id)
+            return result
 
         current_region = reconfigure_entry.data.get(CONF_REGION, "DE")
         current_region_key = str(REGION_REVERSE.get(current_region, 1))
