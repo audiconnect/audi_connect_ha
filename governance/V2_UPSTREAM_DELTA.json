@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "scope": "Upstream dev review candidate shared-runtime delta",
-  "upstream_commit": "4f930b0e983deb6e3228244f80f0e3ca2f58a9d0",
+  "upstream_commit": "21cad9c4392194a5b8589fe92f3573258b09b029",
   "upstream_blobs": {
     "custom_components/audiconnect/__init__.py": "b11b4d63e643918478ee193f6b280d9d31e164d7",
     "custom_components/audiconnect/api_probe.py": "9d870e49ca4ca5dc78f6a4db372760b4a97149a6",
