@@ -1265,13 +1265,17 @@ class AudiService:
                     "maxChargeCurrentAC_A",
                     "maxChargeCurrentAC",
                     "autoUnlockPlugWhenChargedAC",
+                    "autoUnlockPlugWhenChargedDC",
                     "targetSOC_pct",
                 )
             )
             metadata = frozenset({"carCapturedTimestamp"})
-            if set(current) - writable - metadata:
+            unknown = set(current) - writable - metadata
+            if unknown:
+                # Field names only: the values are the owner's preferences.
                 raise ValueError(
-                    "Audi reported unrecognized charging settings; refusing "
+                    "Audi reported unrecognized charging settings "
+                    f"({', '.join(sorted(unknown))}); refusing "
                     "a potentially destructive full-replacement PUT"
                 )
             data = {

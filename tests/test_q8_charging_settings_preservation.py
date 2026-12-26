@@ -8,6 +8,7 @@ import json
 import pytest
 
 from custom_components.audiconnect.audi_services import AudiService
+from tests.fixture_q8_etron import PAYLOAD
 
 VIN = "TESTVIN00000000001"
 
@@ -113,3 +114,26 @@ def test_verified_charge_setting_fields_are_all_preserved():
         "maxChargeCurrentAC": "reduced",
         "autoUnlockPlugWhenChargedAC": "off",
     }
+
+
+def test_captured_q8_charging_settings_allow_soc_change():
+    """The captured Q8 reports a DC unlock preference, echoed back unchanged."""
+    settings = PAYLOAD["charging"]["chargingSettings"]["value"]
+    svc, api = service(settings)
+    asyncio.run(svc.set_target_state_of_charge(VIN, 80))
+    assert api.writes[0][2] == {
+        "autoUnlockPlugWhenChargedDC": settings["autoUnlockPlugWhenChargedDC"],
+        "targetSOC_pct": 80,
+    }
+
+
+def test_refusal_names_unrecognized_settings_without_their_values():
+    """The error has to say which field blocked the write, but not its content."""
+    svc, api = service(
+        {"targetSOC_pct": 70, "zSetting": "private-value", "aSetting": 1}
+    )
+    with pytest.raises(ValueError) as err:
+        asyncio.run(svc.set_target_state_of_charge(VIN, 80))
+    assert "aSetting, zSetting" in str(err.value)
+    assert "private-value" not in str(err.value)
+    assert api.writes == []
