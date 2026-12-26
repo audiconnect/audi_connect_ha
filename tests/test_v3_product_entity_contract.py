@@ -525,3 +525,26 @@ def test_remaining_charging_time_uses_reviewed_minute_unit():
     coordinator = NS(engine=NS(profiles={}), last_update_success=True)
     sensor = V3ReadOnlySensor(coordinator, car, ATTRIBUTES["remainingChargingTime"])
     assert sensor.native_unit_of_measurement == "min"
+
+
+def test_newer_battery_range_is_total_only_for_confirmed_bev():
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    old = (now - timedelta(hours=1)).isoformat()
+    car = NS(
+        car_type="electric",
+        readings={
+            "primary_engine_type": {"value": "electric", "status": "verified"},
+            "TOTAL_RANGE": {"value": 182, "captured": old},
+            "primaryEngineRange": {"value": 182, "captured": old},
+            "batteryElectricRange": {"value": 291, "captured": now.isoformat()},
+        },
+    )
+    total = ATTRIBUTES["TOTAL_RANGE"]
+    assert projection_reading(car, total, now=now)[0] == "batteryElectricRange"
+    assert projection_reading(car, total, now=now)[1]["value"] == 291
+    car.car_type = "phev"
+    assert projection_reading(car, total, now=now)[1]["value"] == 182
+    car.car_type = None
+    assert projection_reading(car, total, now=now)[1]["value"] == 182

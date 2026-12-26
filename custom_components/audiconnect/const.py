@@ -34,6 +34,18 @@ CONF_CHARGE_MODE = "charge_mode"
 CONF_PROFILE_ID = "profile_id"
 CONF_TARGET_SOC = "target_soc"
 
+# Reviewed writable fields of the CARIAD charging/settings replacement PUT.
+# Shared by both runtimes so new OEM fields cannot drift between them.
+CHARGING_SETTINGS_FIELDS = frozenset(
+    {
+        "maxChargeCurrentAC_A",
+        "maxChargeCurrentAC",
+        "autoUnlockPlugWhenChargedAC",
+        "autoUnlockPlugWhenChargedDC",
+        "targetSOC_pct",
+    }
+)
+
 MIN_UPDATE_INTERVAL = 15
 DEFAULT_UPDATE_INTERVAL = 15
 UPDATE_SLEEP = 5

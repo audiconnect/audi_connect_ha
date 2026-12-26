@@ -577,3 +577,27 @@ def test_external_power_preference_requires_native_boolean_readback():
     assert not reconcile_readback(record, vehicle, now)
     row["value"] = False
     assert reconcile_readback(record, vehicle, now)
+
+
+def test_captured_q8_dc_unlock_preference_is_preserved():
+    from tests.fixture_q8_etron import PAYLOAD
+
+    obj = engine(PAYLOAD)
+    result = asyncio.run(build(obj, car(), "charging_settings_update", {"value": 80}))
+    assert result == {"autoUnlockPlugWhenChargedDC": "off", "targetSOC_pct": 80}
+
+
+def test_unknown_charging_setting_error_names_only():
+    obj = engine(
+        {
+            "charging": {
+                "chargingSettings": {
+                    "value": {"targetSOC_pct": 70, "otherSetting": "private-value"}
+                }
+            }
+        }
+    )
+    with pytest.raises(ValueError, match="otherSetting") as error:
+        asyncio.run(build(obj, car(), "charging_settings_update", {"value": 80}))
+    assert "private-value" not in str(error.value)
+    assert obj.transport.request.await_count == 1

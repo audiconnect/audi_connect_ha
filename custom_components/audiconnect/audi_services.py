@@ -25,7 +25,12 @@ from .capability_jobs import (
     select_jobs,
 )
 from .audi_models import TripDataResponse, VehicleDataResponse, VehiclesResponse
-from .const import AUTH0_REDIRECT_URI, AUTH0_REFRESH_TOKEN_PREFIX, DEFAULT_API_LEVEL
+from .const import (
+    AUTH0_REDIRECT_URI,
+    AUTH0_REFRESH_TOKEN_PREFIX,
+    CHARGING_SETTINGS_FIELDS,
+    DEFAULT_API_LEVEL,
+)
 from .util import get_attr, to_byte_array
 
 MAX_RESPONSE_ATTEMPTS = 10
@@ -336,7 +341,7 @@ class AudiService:
         self._country = country
         self._language: str | None = None
         self._type = "Audi"
-        self._spin = spin
+        self._spin = spin or None
         self._homeRegion: dict[str, str] = {}
         self._homeRegionSetter = {}
         self.mbbOAuthBaseURL = None
@@ -1262,18 +1267,13 @@ class AudiService:
             current = await self.get_charging_settings_raw(vin)
             # A CARIAD PUT may replace the complete object. Unknown vehicle
             # settings must not be silently dropped or replayed blindly.
-            writable = frozenset(
-                (
-                    "maxChargeCurrentAC_A",
-                    "maxChargeCurrentAC",
-                    "autoUnlockPlugWhenChargedAC",
-                    "targetSOC_pct",
-                )
-            )
+            writable = CHARGING_SETTINGS_FIELDS
             metadata = frozenset({"carCapturedTimestamp"})
-            if set(current) - writable - metadata:
+            unknown = set(current) - writable - metadata
+            if unknown:
                 raise ValueError(
-                    "Audi reported unrecognized charging settings; refusing "
+                    "Audi reported unrecognized charging settings "
+                    f"({', '.join(sorted(unknown))}); refusing "
                     "a potentially destructive full-replacement PUT"
                 )
             data = {

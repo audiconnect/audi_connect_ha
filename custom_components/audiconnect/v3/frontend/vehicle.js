@@ -3791,6 +3791,47 @@ class AudiVehiclePanel extends HTMLElement {
       "</main>";
     this.updateView(html);
   }
+  updateParkingView(html) {
+    // The parking card owns its native map. Updating adjacent labels must not
+    // disconnect it (or reset its viewport) while the same tracker is visible.
+    const host = this.shadowRoot.getElementById?.("parking-map");
+    if (
+      this.tab !== "Location" ||
+      !host ||
+      !this.mapCard ||
+      this.mapCard.parentNode !== host ||
+      this.mapKey !== this.row("device_tracker.position")?.entity_id
+    )
+      return false;
+    const template = host.ownerDocument.createElement("template");
+    template.innerHTML = html;
+    const nextHost = template.content.querySelector("#parking-map");
+    const section = host.parentElement;
+    const nextSection = nextHost?.parentElement;
+    const main = section?.parentElement;
+    const nextMain = nextSection?.parentElement;
+    // The Location markup has main > section > parking-map. On a structural
+    // change, fall back to the ordinary full render and scoped native mount.
+    if (
+      !nextHost ||
+      section?.tagName !== "SECTION" ||
+      nextSection?.tagName !== "SECTION" ||
+      main?.tagName !== "MAIN" ||
+      nextMain?.tagName !== "MAIN"
+    )
+      return false;
+    const replaceSiblings = (current, next) => {
+      const siblings = [...next.parentNode.childNodes];
+      const index = siblings.indexOf(next);
+      while (current.previousSibling) current.previousSibling.remove();
+      while (current.nextSibling) current.nextSibling.remove();
+      current.before(...siblings.slice(0, index));
+      current.after(...siblings.slice(index + 1));
+    };
+    replaceSiblings(section, nextSection);
+    replaceSiblings(host, nextHost);
+    return true;
+  }
   updateView(html) {
     // Avoid replacing unchanged markup and preserve focus through actual state updates.
     const root = this.shadowRoot;
@@ -3820,7 +3861,8 @@ class AudiVehiclePanel extends HTMLElement {
           : 0;
       this._disclosureContext = context;
       this._renderedTripArchive = this.archive;
-      renderPanelContent(this, html, this._panel?.config?.presentation_url);
+      if (!this.updateParkingView(html))
+        renderPanelContent(this, html, this._panel?.config?.presentation_url);
       const tripList = root.querySelector?.(".trip-scroll");
       if (tripList) tripList.scrollTop = tripScroll;
       for (const detail of root.querySelectorAll?.(

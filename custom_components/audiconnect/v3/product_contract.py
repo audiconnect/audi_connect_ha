@@ -194,7 +194,12 @@ def projection_reading(vehicle, attribute, *, registry=None, now=None):
 
         # For an explicitly single-fuel combustion vehicle, a reported fuel
         # range is also the total. Do not sum or substitute hybrid ranges.
-        if powertrain_identity(vehicle)["value"] == "combustion":
+        powertrain = powertrain_identity(vehicle)["value"]
+        if powertrain == "electric":
+            # The battery's explicitly kilometre-valued range is equivalent
+            # to total range on a confirmed BEV, not on a hybrid.
+            sources.extend(("batteryElectricRange", "measuredElectricRange"))
+        if powertrain == "combustion":
             roles = [
                 slot
                 for slot in ("primary", "secondary")

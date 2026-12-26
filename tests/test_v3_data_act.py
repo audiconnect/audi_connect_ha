@@ -341,6 +341,7 @@ async def test_independent_family_reads_overlap_and_publish_through_shared_write
     profile = DevelopmentProfile(
         CapabilityRegistry.from_json_file(catalog_path()), car.context
     )
+    published_cloud_results = []
     status = StatusEngine(
         hass=None,
         entry=None,
@@ -353,7 +354,11 @@ async def test_independent_family_reads_overlap_and_publish_through_shared_write
         known_inventory=lambda: True,
         operation_request=None,
         api_record=None,
+        notify=lambda **kwargs: published_cloud_results.append(
+            status.last_cloud_poll_succeeded
+        ),
     )
+    status.last_cloud_poll_succeeded = True
     native_started = asyncio.Event()
     optional_started = asyncio.Event()
     now = datetime.now(UTC)
@@ -361,6 +366,8 @@ async def test_independent_family_reads_overlap_and_publish_through_shared_write
     async def native():
         native_started.set()
         await optional_started.wait()
+        # Force Data Act to publish during the still-in-flight native poll.
+        await status._data_act_task
         record_observation(
             car,
             profile,
@@ -390,6 +397,7 @@ async def test_independent_family_reads_overlap_and_publish_through_shared_write
     assert car.readings["stateOfCharge"]["family"] == "cariad"
     assert car.readings["stateOfCharge"]["value"] == 80
     assert status.last_cloud_poll_succeeded
+    assert published_cloud_results == [True]
 
 
 def test_sparse_q8_shape_maps_known_information_only():

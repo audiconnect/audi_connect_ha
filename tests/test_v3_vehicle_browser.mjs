@@ -494,6 +494,15 @@ function browserJourney() {
     assert(mounts > 0, "Native map mounted");
     await panel.mountMap();
     assert(mapMounts === mounts, "Unchanged native map remains mounted");
+    panel.message = "Parking refresh regression";
+    panel.render();
+    await tick();
+    assert(root.textContent.includes(panel.message), "Updated view is visible");
+    assert(mapMounts === mounts, "State updates keep the native map connected");
+    panel.message = "";
+    panel.render();
+    await tick();
+    assert(mapMounts === mounts, "Clearing a message does not remount the map");
     const helpers = window.loadCardHelpers;
     window.loadCardHelpers = undefined;
     panel.mapCard = null;

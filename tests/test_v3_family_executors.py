@@ -151,3 +151,15 @@ def test_manual_entry_uses_public_fixed_host_and_no_credentials():
     assert "Authorization" not in plan.headers and "Cookie" not in plan.headers
     with pytest.raises(ValueError):
         owners_manual_entry_plan("https://example.com/")
+
+
+@pytest.mark.parametrize("action", ["lock", "unlock"])
+def test_canadian_auth0_access_uses_cariad_not_legacy_challenge(action):
+    auth = FakeAuth()
+    auth.country = "CA"
+    path = f"/vehicle/v1/vehicles/WAUZZZ4M0MD123456/access/{action}"
+    plan = CARIADExecutor().plan(
+        auth, "POST", path, {"spin": "test-pin"}, explicit_action=True
+    )
+    assert plan.url.endswith(path)
+    assert auth.requested == ["cariad"]

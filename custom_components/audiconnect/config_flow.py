@@ -143,7 +143,7 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._flow_data = {
                 CONF_REGION: REGION_OPTIONS[user_input[CONF_REGION]],
-                CONF_SPIN: user_input.get(CONF_SPIN),
+                CONF_SPIN: user_input.get(CONF_SPIN) or None,
                 CONF_API_LEVEL: int(user_input[CONF_API_LEVEL]),
                 CONF_SCAN_INTERVAL: max(
                     int(user_input.get(CONF_SCAN_INTERVAL, DEFAULT_UPDATE_INTERVAL)),
@@ -244,11 +244,7 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._reauth_entry is not None:
             if not self._reauth_account_matches(username, password_login=True):
                 return self.async_abort(reason="wrong_account")
-            # Schedule the reload ourselves: async_update_reload_and_abort is
-            # deprecated (HA 2026.12) for entries that register an update
-            # listener, which this integration does.
-            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
-            return self.async_update_and_abort(
+            result = self.async_update_and_abort(
                 self._reauth_entry,
                 data={
                     **self._reauth_entry.data,
@@ -256,6 +252,9 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_PASSWORD: password,
                 },
             )
+            # Persist first: HA can start the explicit reload eagerly.
+            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
+            return result
 
         await self.async_set_unique_id(username.lower())
         self._abort_if_unique_id_configured()
@@ -516,18 +515,16 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._reauth_entry is not None:
             if not self._reauth_account_matches(identifier):
                 return self.async_abort(reason="wrong_account")
-            # Schedule the reload ourselves (see _finish_password_login). A
-            # token reauth only changes the refresh token, which the
-            # update listener deliberately ignores, so the reload has to be
-            # scheduled here explicitly.
-            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
-            return self.async_update_and_abort(
+            result = self.async_update_and_abort(
                 self._reauth_entry,
                 data={
                     **self._reauth_entry.data,
                     CONF_REFRESH_TOKEN: refresh_token,
                 },
             )
+            # Persist first: HA can start the explicit reload eagerly.
+            self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
+            return result
 
         if identifier:
             await self.async_set_unique_id(identifier.lower())
@@ -578,16 +575,17 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
         reconfigure_entry = self._get_reconfigure_entry()
 
         if user_input is not None:
-            # Schedule the reload ourselves (see _finish_password_login).
-            self.hass.config_entries.async_schedule_reload(reconfigure_entry.entry_id)
-            return self.async_update_and_abort(
+            result = self.async_update_and_abort(
                 reconfigure_entry,
                 data_updates={
-                    CONF_SPIN: user_input.get(CONF_SPIN),
+                    CONF_SPIN: user_input.get(CONF_SPIN) or None,
                     CONF_REGION: REGION_OPTIONS[user_input[CONF_REGION]],
                     CONF_API_LEVEL: int(user_input[CONF_API_LEVEL]),
                 },
             )
+            # Persist first: HA can start the explicit reload eagerly.
+            self.hass.config_entries.async_schedule_reload(reconfigure_entry.entry_id)
+            return result
 
         current_region = reconfigure_entry.data.get(CONF_REGION, "DE")
         current_region_key = str(REGION_REVERSE.get(current_region, 1))
@@ -603,11 +601,11 @@ class AudiConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Optional(
                         CONF_SPIN,
-                        # The S-PIN is optional, and an entry created without one
-                        # stores None (not a missing key), so the "" fallback of
-                        # .get() never applies. Coerce it, or the str validator
-                        # rejects the default with "expected str".
-                        default=reconfigure_entry.data.get(CONF_SPIN) or "",
+                        # A cleared field is omitted by the frontend. A schema
+                        # default would silently restore the old S-PIN.
+                        description={
+                            "suggested_value": reconfigure_entry.data.get(CONF_SPIN)
+                        },
                     ): str,
                     vol.Required(
                         CONF_REGION, default=current_region_key

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from typing import Any
+
+from ..const import CHARGING_SETTINGS_FIELDS
 from .auth import configured_spin
 from .registry import read_json_path, selective_status_path
 from .command_parameters import (
@@ -18,14 +20,6 @@ from .command_parameters import (
     CLIMATE_START_OVERRIDES,
 )
 
-CHARGE_FIELDS = frozenset(
-    {
-        "maxChargeCurrentAC_A",
-        "maxChargeCurrentAC",
-        "autoUnlockPlugWhenChargedAC",
-        "targetSOC_pct",
-    }
-)
 CLIMATE_FIELDS = frozenset(CLIMATE_SETTINGS_INPUTS) - TEMPERATURE.keys()
 PASSTHROUGH = CLIMATE_FIELDS - {
     "targetTemperature",
@@ -58,7 +52,7 @@ _SETTINGS_PATCHES = {
     "charging_settings_update": (
         "charging",
         "charging.chargingSettings.value",
-        CHARGE_FIELDS,
+        CHARGING_SETTINGS_FIELDS,
         True,
     ),
     "climate_settings_update": (
@@ -93,8 +87,12 @@ async def patch_settings(transport, vin, mode, params):
             )
     if set(updates) - allowed:
         raise ValueError("Unknown climatisation setting")
-    if strict and set(current) - allowed - {"carCapturedTimestamp"}:
-        raise ValueError("Unrecognized charging settings; refusing destructive PUT")
+    unknown = set(current) - allowed - {"carCapturedTimestamp"}
+    if strict and unknown:
+        raise ValueError(
+            f"Unrecognized charging settings ({', '.join(sorted(unknown))}); "
+            "refusing destructive PUT"
+        )
     if not strict and any(
         key not in current
         or current[key] is None

@@ -233,10 +233,10 @@
   "pre_repair_ref": "a0f188647e857c16392c75bb3826d9ec6c9e28ec",
   "reviewed_ref": "87b127c3908fde97d749d57ee1fe8f82551119a4",
   "unchanged_v2_business_blob_sha1": {
-    "audi_services": "a989f00507195459d30c505bbce2929e8c16e543",
+    "audi_services": "bba7cc021f31f1d4bc23a7c643d3f8f2905d81a7",
     "audi_connect_account": "b8c141aa8fa28beffc585f0961291649a7971511",
     "audi_account": "b7516b1e50d414a7936d3055848ebc76f8d45dcf",
-    "audi_models": "cb76ae17b5a480ce041b1e66ef575d32e7379687",
+    "audi_models": "3af7be20651c369bd765fe6705e9d9d67dcd8ead",
     "audi_api": "8b4c394f50493bf79f75a4d0f2b3fa4536b10ff2",
     "coordinator": "4ffe0233b1c868202c14608c45e131c0b6ffd601",
     "audi_entity": "8a2b30d7d265958dce57c3649b63149e18c97e05",
@@ -309,5 +309,15 @@
       "audi_services": "431d072fbe41a90adc2702b0285f43d2deee017d"
     },
     "description": "Reviewed additive shared Auth0 renewal on primary native status read HTTP 401, generation-scoped and rate-limited; normal V2 expiry handling remains unchanged, no command replay or new login provider."
+  },
+  "b84_upstream_report_fixes": {
+    "base": "fa30728a865852eae1b47134a5f715be975f66aa",
+    "previous_blobs": {
+      "audi_models": "cb76ae17b5a480ce041b1e66ef575d32e7379687",
+      "audi_services": "a989f00507195459d30c505bbce2929e8c16e543",
+      "config_flow": "bc9bd4d9544e017c0959e4368911cfc6635f0bfc",
+      "const": "f3dff1494ca77f03047636a4652a0bd7ffd3f410"
+    },
+    "description": "Reviewed shared reauthentication and S-PIN lifecycle, one CARIAD charging settings allowlist, and newer explicit electric range on existing V2 identities. No new polling or speculative market routing; physical and OEM acceptance remains open."
   }
 }

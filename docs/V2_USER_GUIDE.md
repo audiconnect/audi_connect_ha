@@ -80,7 +80,13 @@ still apply. Auth0 vehicles require an explicitly reported permission.
 **Charging settings:** On Auth0 vehicles a global target-SOC update refuses
 to submit a potentially destructive `charging/settings` PUT if Audi returns
 unknown settings. Known writable settings are preserved; timestamp metadata
-is excluded. Additional writable keys require vehicle-specific evidence.
+is excluded. The error identifies unknown field names, never their values.
+Additional writable keys require vehicle-specific evidence.
+
+**Electric range:** On a confirmed battery-electric vehicle, a newer battery
+range measurement can update the existing range sensor. An electric range is
+not substituted for a hybrid's combined range. The integration does not assume
+that a number labelled km is actually miles based on the vehicle's market.
 
 **Q8 climate:** On the tested Audi Q8 PHEV, climate ON/OFF works through the
 separate modern Auth0/CARIAD command path using the car's stored settings.

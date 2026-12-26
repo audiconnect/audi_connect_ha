@@ -532,21 +532,26 @@ class StatusEngine:
             self._start_data_act()
             self._update_capture_projection()
             return list(self.vehicles.values())
+        # Optional delivery may publish while the native poll is in flight.
+        # Keep the last completed native result until we have a new result.
         self.last_cloud_poll_attempt = datetime.now(UTC)
-        self.last_cloud_poll_succeeded = False
         self._poll_cycles += 1
         now = time.monotonic()
         initial = not self._inventory_ready()
         if self._identity_attempt_at is None:
             self._identity_attempt_at = now
         elapsed = now - self._identity_attempt_at
-        if initial:
-            self._identity_attempt_at = now
-            await self.discover()
-        # One optional family task, owned by the same status lifecycle. A slow
-        # portal read must not delay the native coordinator's publication.
-        self._start_data_act()
-        await self._poll_native_status()
+        try:
+            if initial:
+                self._identity_attempt_at = now
+                await self.discover()
+            # One optional family task, owned by the same status lifecycle.
+            # A slow portal read must not delay native publication.
+            self._start_data_act()
+            await self._poll_native_status()
+        except Exception:
+            self.last_cloud_poll_succeeded = False
+            raise
         self._start_parking_address()
         # Inventory enrichment is secondary to primary vehicle measurements.
         # Recheck remaining allowance after the native reads, not before them.
