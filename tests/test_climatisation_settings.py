@@ -33,7 +33,6 @@ def test_the_target_temperature_is_reported_by_the_car(states):
 
 
 def test_the_car_stores_a_half_degree_the_write_can_send(states):
-    """The readback is in half degrees, and the api_level 1 write keeps them."""
     from custom_components.audiconnect.audi_services import (
         build_climatisation_start_body,
     )

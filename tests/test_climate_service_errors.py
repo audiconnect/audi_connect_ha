@@ -72,8 +72,12 @@ def register_handler():
 
 
 async def test_unresolved_vehicle_is_a_service_error(monkeypatch):
-    monkeypatch.setattr(audiconnect, "_resolve_service_call", lambda *args: None)
-    with pytest.raises(HomeAssistantError, match="Unable to resolve"):
+    monkeypatch.setattr(
+        audiconnect.dr,
+        "async_get",
+        lambda hass: SimpleNamespace(async_get=lambda _: None),
+    )
+    with pytest.raises(HomeAssistantError, match="device was not found"):
         await register_handler()(SimpleNamespace(data={"device_id": "missing"}))
 
 

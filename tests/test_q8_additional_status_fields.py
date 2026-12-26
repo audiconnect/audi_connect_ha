@@ -73,3 +73,52 @@ def test_unknown_values_are_not_assumed_false():
     assert car.vehicle_reported_online is None
     assert car.charging_plug_auto_unlock is None
     assert car.charging_current_limit_a is None
+
+
+def test_newer_explicit_battery_range_updates_bev_without_converting_units():
+    from copy import deepcopy
+    from datetime import timedelta
+
+    from tests.fixture_q8_etron import PAYLOAD
+
+    payload = deepcopy(PAYLOAD)
+    battery = payload["charging"]["batteryStatus"]["value"]
+    battery["carCapturedTimestamp"] += timedelta(minutes=5)
+    battery["cruisingRangeElectric_km"] = 330
+    parsed = VehicleDataResponse(payload)
+    states = {row["name"]: row for row in parsed.states}
+    fields = {field.name: field for field in parsed.data_fields}
+    assert fields["TOTAL_RANGE"].value == 330
+    assert fields["TOTAL_RANGE"].measure_time == battery["carCapturedTimestamp"]
+    assert states["primaryEngineRange"]["value"] == 330
+    assert (
+        states["primaryEngineRange"]["measure_time"] == battery["carCapturedTimestamp"]
+    )
+    assert states["hybridRange"]["value"] == 330
+
+    # A PHEV's battery range is not its combined range.
+    payload["fuelStatus"]["rangeStatus"]["value"]["carType"] = "hybrid"
+    parsed = VehicleDataResponse(payload)
+    states = {row["name"]: row for row in parsed.states}
+    fields = {field.name: field for field in parsed.data_fields}
+    assert fields["TOTAL_RANGE"].value == 300
+    assert states["hybridRange"]["value"] == 300
+    assert states["primaryEngineRange"]["value"] == 330
+
+
+def test_older_battery_range_never_replaces_newer_range_status():
+    from copy import deepcopy
+    from datetime import timedelta
+
+    from tests.fixture_q8_etron import PAYLOAD
+
+    payload = deepcopy(PAYLOAD)
+    battery = payload["charging"]["batteryStatus"]["value"]
+    battery["carCapturedTimestamp"] -= timedelta(minutes=5)
+    battery["cruisingRangeElectric_km"] = 250
+    report = VehicleDataResponse(payload)
+    assert next(f.value for f in report.data_fields if f.name == "TOTAL_RANGE") == 300
+    assert (
+        next(s["value"] for s in report.states if s["name"] == "primaryEngineRange")
+        == 300
+    )

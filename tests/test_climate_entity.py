@@ -212,7 +212,7 @@ def test_turn_on_uses_the_live_start_path_and_sends_only_celsius():
     assert coordinator.refreshed == 1
 
 
-def test_optional_auth0_quick_start_uses_vehicle_stored_settings():
+def test_legacy_v2_ignores_retired_global_bodyless_option():
     from types import SimpleNamespace as NS
 
     connection = RecordingConnection()
@@ -222,7 +222,9 @@ def test_optional_auth0_quick_start_uses_vehicle_stored_settings():
         options={"climate_quick_start": True}, data={"api_level": 0}
     )
     asyncio.run(entity.async_turn_on())
-    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": None})]
+    assert connection.calls == [
+        ("start_climate_control", (VIN,), {"temp_c": entity.native_target_temperature})
+    ]
 
 
 def test_explicit_temp_change_is_not_ignored_in_quick_start_mode():
@@ -268,32 +270,48 @@ def test_a_failed_command_raises_and_does_not_refresh(mode):
 
 
 def test_the_advertised_step_matches_what_the_car_receives():
-    """The start body keeps half degrees, so the entity offers them too."""
     from custom_components.audiconnect.audi_services import (
         build_climatisation_start_body,
     )
 
     assert build_climatisation_start_body({}, temp_c=22.5)["targetTemperature"] == 22.5
-
     _, entity = build()
     assert entity.target_temperature_step == 0.5
 
 
-def test_a_target_set_while_off_wins_over_the_car_until_reported():
-    """The car still reports its old target until the next start, and turn_on
-    sends native_target_temperature, so the old value went out instead."""
+def test_staged_target_wins_until_start_is_accepted():
     connection = RecordingConnection()
-    _, entity = build("off", connection, climatisation_target_temperature=22.5)
-    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 23.0}))
-    assert entity.target_temperature == 23.0
+    _, entity = build("off", connection, climatisation_target_temperature=21.0)
+    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.5}))
+    assert entity.target_temperature == 22.5
+    assert connection.calls == []
 
     asyncio.run(entity.async_turn_on())
-    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 23.0})]
+    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 22.5})]
+    # The accepted request does not replace the vehicle's observed target.
+    assert entity.target_temperature == 21.0
+    entity._vehicle.climatisation_target_temperature = 22.5
+    assert entity.target_temperature == 22.5
 
-    entity._vehicle.climatisation_target_temperature = 23.0
-    assert entity.target_temperature == 23.0
-    entity._vehicle.climatisation_target_temperature = 21.0
-    assert entity.target_temperature == 21.0  # the car is the source again
+
+def test_failed_start_keeps_unsent_target_for_explicit_retry():
+    connection = RecordingConnection(result=False)
+    coordinator, entity = build(
+        "off", connection, climatisation_target_temperature=21.0
+    )
+    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.5}))
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(entity.async_turn_on())
+    assert entity.target_temperature == 22.5
+    assert coordinator.refreshed == 0
+    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 22.5})]
+
+
+def test_running_temperature_change_does_not_send_old_reported_value():
+    connection = RecordingConnection()
+    _, entity = build("heating", connection, climatisation_target_temperature=21.0)
+    asyncio.run(entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.5}))
+    assert connection.calls == [("start_climate_control", (VIN,), {"temp_c": 22.5})]
 
 
 def test_turn_on_and_off_are_advertised():

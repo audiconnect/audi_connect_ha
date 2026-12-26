@@ -7,6 +7,12 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 
 DOMAIN = "audiconnect"
 
+# Shared public myAudi client identity for OAuth and native API requests.
+MYAUDI_APP_VERSION = "5.10.1"
+MYAUDI_USER_AGENT = (
+    f"Android/{MYAUDI_APP_VERSION} (Build 800345183.2611170047) Android/13"
+)
+
 CONF_VIN = "vin"
 CONF_DEVICE_ID = "device_id"
 CONF_CARNAME = "carname"
@@ -28,6 +34,18 @@ CONF_CHARGE_MODE = "charge_mode"
 CONF_PROFILE_ID = "profile_id"
 CONF_TARGET_SOC = "target_soc"
 
+# Reviewed writable fields of the CARIAD charging/settings replacement PUT.
+# Shared by both runtimes so new OEM fields cannot drift between them.
+CHARGING_SETTINGS_FIELDS = frozenset(
+    {
+        "maxChargeCurrentAC_A",
+        "maxChargeCurrentAC",
+        "autoUnlockPlugWhenChargedAC",
+        "autoUnlockPlugWhenChargedDC",
+        "targetSOC_pct",
+    }
+)
+
 MIN_UPDATE_INTERVAL = 15
 DEFAULT_UPDATE_INTERVAL = 15
 UPDATE_SLEEP = 5
@@ -37,6 +55,33 @@ CONF_SPIN = "spin"
 CONF_REGION = "region"
 CONF_FILTER_VINS = "filter_vins"
 CONF_REFRESH_AFTER_ACTION = "refresh_vehicle_data_after_action"
+CONF_V3_CHARGING_STOP_RETRY = "v3_charging_stop_retry"
+STOP_RECOVERY_OPTIONS = {
+    "v3_stop_confirmation_seconds": (300, 60, 300),
+    "v3_stop_repoll_seconds": (30, 30, 120),
+    "v3_stop_verification_seconds": (300, 30, 900),
+    "v3_stop_extra_retries": (1, 0, 1),
+}
+
+
+def stop_recovery_options(options):
+    """Normalize persisted options without expanding the safety envelope."""
+    result = {}
+    for key, (default, minimum, maximum) in STOP_RECOVERY_OPTIONS.items():
+        value = options.get(key, default)
+        result[key] = (
+            int(value)
+            if type(value) in (int, float)
+            and minimum <= value <= maximum
+            and int(value) == value
+            else default
+        )
+    result["v3_stop_final_notification"] = (
+        options.get("v3_stop_final_notification", True) is True
+    )
+    return result
+
+
 CONF_REFRESH_TOKEN = "refresh_token"
 CONF_UPDATE_SLEEP = "update_sleep"
 AUTH0_REFRESH_TOKEN_PREFIX = "auth0:"
@@ -121,6 +166,7 @@ __all__ = [
     "CONF_FILTER_VINS",
     "CONF_PASSWORD",
     "CONF_REFRESH_AFTER_ACTION",
+    "CONF_V3_CHARGING_STOP_RETRY",
     "CONF_REFRESH_TOKEN",
     "CONF_REGION",
     "CONF_SCAN_INITIAL",

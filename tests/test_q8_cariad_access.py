@@ -28,17 +28,19 @@ class RecordingApi:
         return self.result
 
 
-def make_service(*, auth0=True, spin="1234", api=None):
+def make_service(*, auth0=True, spin="1234", api=None, country="BE", api_level=0):
     api = api or RecordingApi()
-    svc = AudiService(api, "BE", spin, 0)
+    svc = AudiService(api, country, spin, api_level)
     svc._uses_auth0 = auth0
     svc._bearer_token_json = {"access_token": "TEST_TOKEN"}
     return svc, api
 
 
 @pytest.mark.parametrize("action", ["lock", "unlock"])
-def test_auth0_uses_cariad_access_with_spin(action):
-    svc, api = make_service()
+@pytest.mark.parametrize("country", ["BE", "CA"])
+@pytest.mark.parametrize("api_level", [0, 1])
+def test_auth0_uses_cariad_access_with_spin(action, country, api_level):
+    svc, api = make_service(country=country, api_level=api_level)
     asyncio.run(svc.set_vehicle_lock(VIN, action == "lock"))
     assert len(api.calls) == 1
     method, url, headers, body = api.calls[0]
@@ -50,18 +52,23 @@ def test_auth0_uses_cariad_access_with_spin(action):
     assert "1234" not in url
 
 
-def test_auth0_missing_spin_fails_closed():
-    svc, api = make_service(spin=None)
+@pytest.mark.parametrize("spin", [None, ""])
+def test_auth0_missing_spin_fails_closed(spin):
+    svc, api = make_service(spin=spin)
     with pytest.raises(ValueError, match="S-PIN"):
         asyncio.run(svc.set_vehicle_lock(VIN, True))
     assert api.calls == []
 
 
-def test_auth0_does_not_fallback_to_legacy_on_rejection():
+@pytest.mark.parametrize("status", [401, 403])
+@pytest.mark.parametrize("country", ["BE", "CA"])
+def test_auth0_does_not_fallback_to_legacy_on_rejection(status, country):
     api = RecordingApi(
-        failure=ClientResponseError(None, (), status=403, message="Forbidden")
+        failure=ClientResponseError(
+            None, (), status=status, message="Missing permission"
+        )
     )
-    svc, _ = make_service(api=api)
+    svc, _ = make_service(api=api, country=country)
     with pytest.raises(ClientResponseError):
         asyncio.run(svc.set_vehicle_lock(VIN, False))
     assert len(api.calls) == 1

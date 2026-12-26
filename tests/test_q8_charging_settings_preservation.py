@@ -113,3 +113,23 @@ def test_verified_charge_setting_fields_are_all_preserved():
         "maxChargeCurrentAC": "reduced",
         "autoUnlockPlugWhenChargedAC": "off",
     }
+
+
+def test_captured_q8_dc_unlock_setting_is_preserved():
+    from tests.fixture_q8_etron import PAYLOAD
+
+    settings = PAYLOAD["charging"]["chargingSettings"]["value"]
+    svc, api = service(settings)
+    asyncio.run(svc.set_target_state_of_charge(VIN, 80))
+    assert api.writes[0][2] == {
+        "autoUnlockPlugWhenChargedDC": "off",
+        "targetSOC_pct": 80,
+    }
+
+
+def test_unknown_charging_setting_error_names_only():
+    svc, api = service({"targetSOC_pct": 70, "otherSetting": "private-value"})
+    with pytest.raises(ValueError, match="otherSetting") as error:
+        asyncio.run(svc.set_target_state_of_charge(VIN, 80))
+    assert "private-value" not in str(error.value)
+    assert not api.writes

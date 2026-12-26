@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .util import get_attr
+from .util import get_attr, parse_datetime
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,9 +84,42 @@ class VehicleDataResponse:
         # every job errored) can be told apart from a car that lacks a feature.
         self.error_count: int = _count_error_objects(data)
 
-        self._tryAppendFieldWithTs(
-            data, "TOTAL_RANGE", ["fuelStatus", "rangeStatus", "value", "totalRange_km"]
+        range_base = ["fuelStatus", "rangeStatus", "value"]
+        battery_path = [
+            "charging",
+            "batteryStatus",
+            "value",
+            "cruisingRangeElectric_km",
+        ]
+        range_status = get_attr(data, ".".join(range_base)) or {}
+        battery_status = get_attr(data, "charging.batteryStatus.value") or {}
+        if not isinstance(range_status, dict):
+            range_status = {}
+        if not isinstance(battery_status, dict):
+            battery_status = {}
+        range_capture = parse_datetime(range_status.get("carCapturedTimestamp"))
+        battery_capture = parse_datetime(battery_status.get("carCapturedTimestamp"))
+        battery_range = battery_status.get("cruisingRangeElectric_km")
+        newer_battery_range = (
+            type(battery_range) in (int, float)
+            and 0 <= battery_range <= 10000
+            and battery_capture is not None
+            and battery_capture.tzinfo is not None
+            and (
+                range_capture is None
+                or (
+                    range_capture.tzinfo is not None and battery_capture > range_capture
+                )
+            )
         )
+        # The battery range describes the whole car only on a confirmed BEV.
+        # Keep the existing entity identities and each selected source's capture.
+        total_range_path = (
+            battery_path
+            if newer_battery_range and range_status.get("carType") == "electric"
+            else range_base + ["totalRange_km"]
+        )
+        self._tryAppendFieldWithTs(data, "TOTAL_RANGE", total_range_path.copy())
         self._tryAppendFieldWithTs(
             data,
             "TANK_LEVEL_IN_PERCENTAGE",
@@ -178,17 +211,18 @@ class VehicleDataResponse:
             -2,
             ["fuelStatus", "rangeStatus", "value", "primaryEngine", "type"],
         )
+        primary_battery_range = (
+            newer_battery_range
+            and get_attr(range_status, "primaryEngine.type") == "electric"
+            and get_attr(range_status, "secondaryEngine.type") != "electric"
+        )
         self._tryAppendStateWithTs(
             data,
             "primaryEngineRange",
-            -2,
-            [
-                "fuelStatus",
-                "rangeStatus",
-                "value",
-                "primaryEngine",
-                "remainingRange_km",
-            ],
+            -1 if primary_battery_range else -2,
+            battery_path.copy()
+            if primary_battery_range
+            else range_base + ["primaryEngine", "remainingRange_km"],
         )
         self._tryAppendStateWithTs(
             data,
@@ -202,17 +236,18 @@ class VehicleDataResponse:
             -2,
             ["fuelStatus", "rangeStatus", "value", "secondaryEngine", "type"],
         )
+        secondary_battery_range = (
+            newer_battery_range
+            and get_attr(range_status, "secondaryEngine.type") == "electric"
+            and get_attr(range_status, "primaryEngine.type") != "electric"
+        )
         self._tryAppendStateWithTs(
             data,
             "secondaryEngineRange",
-            -2,
-            [
-                "fuelStatus",
-                "rangeStatus",
-                "value",
-                "secondaryEngine",
-                "remainingRange_km",
-            ],
+            -1 if secondary_battery_range else -2,
+            battery_path.copy()
+            if secondary_battery_range
+            else range_base + ["secondaryEngine", "remainingRange_km"],
         )
         self._tryAppendStateWithTs(
             data,
@@ -224,7 +259,7 @@ class VehicleDataResponse:
             data,
             "hybridRange",
             -1,
-            ["fuelStatus", "rangeStatus", "value", "totalRange_km"],
+            total_range_path.copy(),
         )
         self._tryAppendStateWithTs(
             data,
