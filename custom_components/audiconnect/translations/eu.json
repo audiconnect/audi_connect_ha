@@ -1,0 +1,341 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Kontua dagoeneko konfiguratuta dago",
+      "reauth_successful": "Berrautentifikazioa behar bezala egin da",
+      "reconfigure_successful": "Birkonfigurazioa behar bezala egin da",
+      "device_auth_failed": "Ezin izan da Audin saioa hasi gailuaren bidez. Saiatu berriro geroago.",
+      "auth0_auth_failed": "Ezin izan da Audin saioa hasi nabigatzailearen bidez. Saiatu berriro geroago."
+    },
+    "create_entry": {},
+    "error": {
+      "authorization_pending": "Oraindik ez da saio-hasierarik detektatu. Onartu eskaera zure nabigatzailean eta sakatu OK.",
+      "device_auth_failed": "Gailuaren saio-hasierak huts egin du. Hasi berriro.",
+      "cannot_connect": "Ezin izan da Audirekin konektatu. Saiatu berriro.",
+      "invalid_credentials": "Kredentzial baliogabeak",
+      "invalid_auth0_callback": "myAudiren itzulerako URLa baliogabea da edo saioa hasteko beste saiakera bati dagokio.",
+      "auth0_denied": "Audiren saio-hasiera bertan behera utzi da edo ukatu egin da.",
+      "auth0_auth_failed": "Audik baimen-kodea baztertu du. Hasi saioa berriro.",
+      "unexpected": "Ustekabeko errorea"
+    },
+    "step": {
+      "user": {
+        "title": "Audi Connect",
+        "description": "Ezarri zure kontuaren aukerak. Hurrengo pantailan, zure Audi kontuarekin hasiko duzu saioa nabigatzaile batean.",
+        "data": {
+          "spin": "S-PIN",
+          "region": "Eskualdea",
+          "scan_interval": "Galdeketa-tartea",
+          "api_level": "API maila"
+        },
+        "data_description": {
+          "spin": "S-PIN aukerakoa, ibilgailuaren ekintzetarako beharrezkoa, hala nola blokeatzeko/desblokeatzeko eta motorra abiarazteko.",
+          "api_level": "Audi ibilgailuetan, APIaren eskaeren datu-egitura aldatu egiten da modeloaren arabera. Ibilgailu berriagoek eguneratutako datu-egitura bat erabiltzen dute modelo zaharragoekin alderatuta. Geroago alda daiteke Birkonfiguratu aukeraren bidez."
+        }
+      },
+      "device": {
+        "title": "Hasi saioa Audin",
+        "description": "Ireki hurrengo esteka eta hasi saioa zure Audi kontuarekin Home Assistant baimentzeko:\n\n[{verification_uri}]({verification_uri})\n\nKode bat eskatzen badizute, sartu hau: **{user_code}**\n\nOnartu duzunean, sakatu **OK**."
+      },
+      "auth0": {
+        "title": "Hasi saioa Audin",
+        "description": "Ireki [{authorization_url}]({authorization_url}) nabigatzaileko leiho pribatu batean eta hasi saioa. Gero, Audik localhost orri batera birbideratuko zaitu, eta konektatu ezin izanaren errorea ager daiteke; hori espero da. Kopiatu URL osoa nabigatzailearen helbide-barratik eta itsatsi behean.",
+        "data": {
+          "callback_url": "myAudiren itzulerako URLa"
+        }
+      },
+      "reauth_auth0": {
+        "title": "Berrautentifikatu Audirekin",
+        "description": "Ireki [{authorization_url}]({authorization_url}) nabigatzaileko leiho pribatu batean eta hasi saioa. Gero, Audik localhost orri batera birbideratuko zaitu, eta konektatu ezin izanaren errorea ager daiteke; hori espero da. Kopiatu URL osoa nabigatzailearen helbide-barratik eta itsatsi behean.",
+        "data": {
+          "callback_url": "myAudiren itzulerako URLa"
+        }
+      },
+      "auth0_method": {
+        "title": "Hasi saioa Audin",
+        "description": "Aukeratu nola hasi saioa zure Audi kontuarekin.",
+        "menu_options": {
+          "auth0_headless": "Posta elektronikoa eta pasahitza (nabigatzailerik behar gabe)",
+          "auth0": "Nabigatzaile batean"
+        }
+      },
+      "auth0_headless": {
+        "title": "Hasi saioa Audin",
+        "description": "Sartu zure myAudi posta elektronikoa eta pasahitza. Home Assistant-ek zuzenean hasten du saioa eta sarbide-tokena soilik gordetzen du, inoiz ez zure pasahitza. Audik captcha bat edo egiaztapen gehigarri bat eskatzen badu, nabigatzaileko saio-hasierara eramango zaitu automatikoki.\n\nSaioa hasteko metodo hau @its-me-prash-en VW Group Connect proiektutik dator.",
+        "data": {
+          "username": "Posta elektronikoa",
+          "password": "Pasahitza"
+        }
+      },
+      "reauth_auth0_headless": {
+        "title": "Berrautentifikatu Audirekin",
+        "description": "Sartu zure myAudi posta elektronikoa eta pasahitza. Home Assistant-ek zuzenean hasten du saioa eta sarbide-tokena soilik gordetzen du, inoiz ez zure pasahitza. Audik captcha bat edo egiaztapen gehigarri bat eskatzen badu, nabigatzaileko saio-hasierara eramango zaitu automatikoki.\n\nSaioa hasteko metodo hau @its-me-prash-en VW Group Connect proiektutik dator.",
+        "data": {
+          "username": "Posta elektronikoa",
+          "password": "Pasahitza"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Berrautentifikatu Audirekin",
+        "description": "Zure Audi baimena iraungi da. Ireki hurrengo esteka eta hasi saioa berriro:\n\n{verification_uri}\n\nKode bat eskatzen badizute, sartu hau: **{user_code}**\n\nOnartu duzunean, sakatu **OK**."
+      },
+      "reconfigure": {
+        "title": "Eguneratu Audi Connect konfigurazioa",
+        "data": {
+          "spin": "S-PIN",
+          "region": "Eskualdea",
+          "api_level": "API maila"
+        },
+        "data_description": {
+          "spin": "S-PIN aukerakoa ibilgailuaren ekintzetarako, hala nola blokeatzeko/desblokeatzeko.",
+          "region": "Zure Audi Connect kontuarekin lotutako eskualdea.",
+          "api_level": "Audi ibilgailuetan, APIaren eskaeren datu-egitura aldatu egiten da modeloaren arabera. Ibilgailu berriagoek eguneratutako datu-egitura bat erabiltzen dute modelo zaharragoekin alderatuta."
+        }
+      },
+      "credentials": {
+        "title": "Hasi saioa Audin",
+        "description": "Sartu zure myAudi erabiltzaile-izena eta pasahitza.",
+        "data": {
+          "username": "Erabiltzaile-izena",
+          "password": "Pasahitza"
+        }
+      },
+      "reauth_credentials": {
+        "title": "Berrautentifikatu Audirekin",
+        "description": "Zure Audi saio-hasierak ez du dagoeneko funtzionatzen. Sartu berriro zure kredentzialak.",
+        "data": {
+          "username": "Erabiltzaile-izena",
+          "password": "Pasahitza"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "scan_initial": "Hodeiko eguneraketa abiaraztean",
+          "refresh_vehicle_data_after_action": "Eguneratu ibilgailuaren datuak ekintza baten ondoren",
+          "climate_quick_start": "Klimatizazioaren abiarazte azkarra autoan gordetako ezarpenekin",
+          "update_sleep": "Hodeiaren eguneraketaren atzerapena",
+          "scan_interval": "Galdeketa-tartea",
+          "filter_vins": "Baztertutako VINak",
+          "edit_local_dealer": "Editatu dendaren eta tokiko zerbitzuaren xehetasunak",
+          "experimental_commands": "Gaitu ibilgailuaren kontrol esperimentalak"
+        },
+        "title": "Audi Connect aukerak",
+        "data_description": {
+          "scan_initial": "Egin hodeiko eguneraketa bat abiaraztean bertan.",
+          "climate_quick_start": "Klimatizazio-txartela piztean, gorputzik gabeko abiarazte-eskaera bat bidaltzen dio CARIADi, ibilgailuan dagoeneko gordetako ezarpenak erabiliz. Ez du Home Assistant-en erakusten den tenperatura bidaltzen. Auto berriagoetarako aukerako konponbide alternatiboa da. Utzi desgaituta behar ez baduzu.",
+          "refresh_vehicle_data_after_action": "Bidali ibilgailua eguneratzeko komando bat zerbitzu-ekintza bakoitzaren ondoren (adib. klimatizazioa, blokeoa). Normalean ez da beharrezkoa, ibilgailuak berez jakinarazten baitio hodeiari komando baten ondoren. Ibilgailuaren eguneraketa bakoitza APIaren eskaera-mugan zenbatzen da. Erantzun-abiadura hobetzeko, handitu hobeto Hodeiaren eguneraketaren atzerapena.",
+          "update_sleep": "Zerbitzu-ekintza baten ondoren hodeiko datuak eguneratu aurretik itxaron beharreko segundoak. Atzerapen luzeago batek denbora gehiago ematen dio ibilgailuari hodeiari bere egoera eguneratua jakinarazteko.",
+          "scan_interval": "Hodeiko galdeketa-eguneraketen arteko minutuak.",
+          "filter_vins": "Konfiguraziotik eta eguneraketetatik baztertu beharreko VINen zerrenda, komaz bereizita.",
+          "edit_local_dealer": "Ireki inprimakia kontzesionarioari, mantentze-lanetarako hitzorduari eta bermeari buruzko datuak tokian bertan gordetzeko, Audiren APIari eskaerarik egin gabe.",
+          "experimental_commands": "Erakutsi erabiltzaileak abiarazitako CARIAD karga-, leiho-berogailu- eta esnatze-ekintza gehigarriak. Lehenespenez desaktibatuta. Egiaztatu benetako funtzionamendua; HTTP 200 ez da ibilgailuak jardun duenaren froga."
+        }
+      },
+      "dealer_vehicle": {
+        "title": "Aukeratu ibilgailua",
+        "data": {
+          "vehicle": "Audi ibilgailua"
+        }
+      },
+      "dealer": {
+        "title": "Kontzesionarioa eta mantentze-lanak (tokiko datuak)",
+        "description": "Xehetasunak Home Assistant-en geratzen dira. Funtzio honek ez du kontzesionarioari buruzko informaziorik jasotzen Audirengandik.",
+        "data": {
+          "dealer_name": "Kontzesionarioaren izena",
+          "dealer_city": "Hiria",
+          "dealer_address": "Helbidea",
+          "dealer_phone": "Telefonoa",
+          "dealer_website": "Webgunea",
+          "next_service_date": "Hurrengo zerbitzu-hitzordua",
+          "warranty_expiry": "Bermearen iraungitzea",
+          "clear": "Kendu ibilgailu honen tokiko xehetasunak"
+        }
+      }
+    },
+    "error": {
+      "invalid_dealer": "Egiaztatu data, webgunea eta eremuen luzerak.",
+      "invalid_vehicle": "Hautatu baliozko ibilgailu bat."
+    },
+    "abort": {
+      "no_vehicle_available": "Une honetan ez dago Audi ibilgailurik kargatuta."
+    }
+  },
+  "selector": {
+    "vehicle_actions": {
+      "options": {
+        "lock": "Blokeatu",
+        "unlock": "Desblokeatu",
+        "start_climatisation": "Abiarazi klimatizazioa (zaharkitua)",
+        "stop_climatisation": "Gelditu klimatizazioa",
+        "start_charger": "Abiarazi kargagailua",
+        "start_timed_charger": "Abiarazi kargagailu programatua",
+        "stop_charger": "Gelditu kargagailua",
+        "start_preheater": "Abiarazi aurreberogailua (zaharkitua)",
+        "stop_preheater": "Gelditu aurreberogailua",
+        "start_window_heating": "Abiarazi leiho-berogailua",
+        "stop_window_heating": "Gelditu leiho-berogailua"
+      }
+    }
+  },
+  "services": {
+    "refresh_vehicle_data": {
+      "name": "Eguneratu ibilgailuaren datuak",
+      "description": "Ibilgailuaren egoera zuzenean eguneratzeko eskatzen du, eguneratze-mekanismo arruntak ez bezala, hark hodeiko datuak soilik jasotzen baititu.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Eguneratu beharreko Audi ibilgailua."
+        }
+      }
+    },
+    "execute_vehicle_action": {
+      "name": "Exekutatu ibilgailuaren ekintza",
+      "description": "Ibilgailuan hainbat ekintza egiten ditu.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Ekintza egingo zaion Audi ibilgailua."
+        },
+        "action": {
+          "name": "Ekintza",
+          "description": "Ibilgailuan egin beharreko ekintza zehatza. Kontuan izan eskuragarri dauden ekintzak ibilgailuaren arabera alda daitezkeela.",
+          "example": "lock"
+        }
+      }
+    },
+    "start_climate_control": {
+      "name": "Abiarazi klimatizazioa",
+      "description": "Klimatizazioa abiarazten du eta tenperatura, beira-gainazalen berokuntza eta eserlekuen erosotasun automatikoa konfiguratzeko aukera ematen du.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Klimatizazioa abiaraziko zaion Audi ibilgailua."
+        },
+        "temp_f": {
+          "name": "Helburuko tenperatura (Fahrenheit)",
+          "description": "(Aukerakoa) Ezarri tenperatura °F-tan. Ez bada ematen, 70 °F da lehenespena. 'temp_c' gainidazten du."
+        },
+        "temp_c": {
+          "name": "Helburuko tenperatura (Celsius)",
+          "description": "(Aukerakoa) Ezarri tenperatura °C-tan. Ez bada ematen, 21 °C da lehenespena. 'temp_f' ematen bada, hark gainidazten du."
+        },
+        "glass_heating": {
+          "name": "Beira-gainazalen berogailua",
+          "description": "(Aukerakoa) Gaitu edo desgaitu beira-gainazalen berogailua."
+        },
+        "seat_fl": {
+          "name": "Eserlekuaren erosotasun automatikoa: aurrean ezkerrean",
+          "description": "(Aukerakoa) Gaitu edo desgaitu aurreko ezkerreko eserlekuaren erosotasun automatikoa."
+        },
+        "seat_fr": {
+          "name": "Eserlekuaren erosotasun automatikoa: aurrean eskuinean",
+          "description": "(Aukerakoa) Gaitu edo desgaitu aurreko eskuineko eserlekuaren erosotasun automatikoa."
+        },
+        "seat_rl": {
+          "name": "Eserlekuaren erosotasun automatikoa: atzean ezkerrean",
+          "description": "(Aukerakoa) Gaitu edo desgaitu atzeko ezkerreko eserlekuaren erosotasun automatikoa."
+        },
+        "seat_rr": {
+          "name": "Eserlekuaren erosotasun automatikoa: atzean eskuinean",
+          "description": "(Aukerakoa) Gaitu edo desgaitu atzeko eskuineko eserlekuaren erosotasun automatikoa."
+        },
+        "climatisation_at_unlock": {
+          "name": "Klimatizazioa desblokeatzean",
+          "description": "(Aukerakoa) Eman klimatizazioari martxan jarraitzeko aukera ibilgailua desblokeatzen denean."
+        },
+        "climatisation_mode": {
+          "name": "Klimatizazio modua",
+          "description": "(Aukerakoa) Erosotasun maximoa (Comfort) edo energia aurrezlea (Economy). Lehenespena Comfort da."
+        }
+      }
+    },
+    "refresh_cloud_data": {
+      "name": "Eguneratu hodeiko datuak",
+      "description": "Hodeiko uneko datuak jasotzen ditu ibilgailuaren datuak eguneratzeko eskaerarik egin gabe. Baliteke datuak zaharkituta egotea ibilgailua azkenaldian hodeiarekin komunikatu ez bada."
+    },
+    "start_auxiliary_heating": {
+      "name": "Abiarazi berogailu osagarria",
+      "description": "Ibilgailuaren berogailu osagarria abiarazten du eta iraupena zehazteko aukera ematen du.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Berogailu osagarria abiaraziko zaion Audi ibilgailua."
+        },
+        "duration": {
+          "name": "Iraupena",
+          "description": "Berogailu osagarriak itzali aurretik funtzionatu behar duen minutu kopurua. Ez bada ematen, 20 minutu da lehenespena."
+        }
+      }
+    },
+    "set_location_charge_target": {
+      "name": "Ezarri kokalekuaren karga-helburua",
+      "description": "Kokaleku bateko karga-profilaren helburuko karga-egoera ezartzen du. Helburu orokorrak ez bezala, balio horrek zehazten du kokaleku horretan bateria zer karga-mailatan gelditzen den kargatzen. Ezarpen iraunkorra da eta kokaleku horretako karga guztiei aplikatzen zaie aldatu arte.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Audi ibilgailua."
+        },
+        "profile_id": {
+          "name": "Profila",
+          "description": "Aldatu beharreko karga-profilaren IDa. Utzi hutsik autoa une honetan aparkatuta dagoen kokalekuari dagokion profila aldatzeko."
+        },
+        "target_soc": {
+          "name": "Helburuko karga-egoera",
+          "description": "Kokaleku honetako helburuko karga-maila, % 20-100 artean, 5eko urratsetan."
+        }
+      }
+    },
+    "set_charge_mode": {
+      "name": "Ezarri karga modua",
+      "description": "Ibilgailua zein modutan kargatuko den ezartzen du. Hobespen bat da eta ez du abian dagoen karga bat hasten edo gelditzen.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Karga modua ezarriko zaion Audi ibilgailua."
+        },
+        "charge_mode": {
+          "name": "Karga modua",
+          "description": "manual modua: konektatuta dagoen bakoitzean kargatzen du; timer modua: ibilgailuaren programatutako orduetan bakarrik kargatzen du."
+        }
+      }
+    },
+    "set_target_soc": {
+      "name": "Ezarri helburuko karga-egoera",
+      "description": "Ibilgailuaren helburuko karga-egoera (bateriaren %) ezartzen du.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Helburuko karga-maila ezarriko zaion Audi ibilgailua."
+        },
+        "target_soc": {
+          "name": "Helburuko karga-egoera",
+          "description": "Helburuko karga-egoeraren ehunekoa (% 20-100)."
+        }
+      }
+    },
+    "start_engine": {
+      "name": "Abiarazi motorra",
+      "description": "Ibilgailuaren motorra urrunetik abiarazten du. S-PINa konfigurazioan ezarrita egotea eskatzen du.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Motorra abiaraziko zaion Audi ibilgailua."
+        }
+      }
+    },
+    "stop_engine": {
+      "name": "Gelditu motorra",
+      "description": "Ibilgailuaren motorra urrunetik gelditzen du.",
+      "fields": {
+        "device_id": {
+          "name": "Ibilgailua",
+          "description": "Motorra geldituko zaion Audi ibilgailua."
+        }
+      }
+    }
+  }
+}
