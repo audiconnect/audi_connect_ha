@@ -189,6 +189,8 @@ Timed charging is not exposed either, for the same reason: it goes through the s
 
 Use `Target state of charge` instead. Raising it above the current level starts a charge and lowering it below stops one, which is the lever that behaved consistently in every direction under testing. The car's departure timers are the other reliable route, and are reported here but not yet writable.
 
+When the car reports `readyForCharging`, the cable can still be connected even though charging has stopped. Charging power shows 0 kW, and the remaining time and completion time are blank.
+
 ## Climatisation
 
 The climate entity turns climatisation on and off and sets the target temperature. The car reports whether climatisation is running and in which mode (heating, cooling, ventilation), so the entity reflects the vehicle rather than what Home Assistant last asked for.
