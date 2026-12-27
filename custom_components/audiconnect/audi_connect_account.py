@@ -2103,6 +2103,8 @@ class AudiConnectVehicle:
     def charging_power(self):
         """Return charging power"""
         if self.charging_power_supported:
+            if self.charging_state == "readyForCharging":
+                return 0.0
             try:
                 return parse_float(self._vehicle.state.get("chargingPower"))
             except ValueError:
@@ -2224,6 +2226,8 @@ class AudiConnectVehicle:
     def remaining_charging_time(self):
         """Return remaining charging time"""
         if self.remaining_charging_time_supported:
+            if self.charging_state == "readyForCharging":
+                return None
             return self._vehicle.state.get("remainingChargingTime", 0)
 
     @property

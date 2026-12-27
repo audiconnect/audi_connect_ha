@@ -121,3 +121,46 @@ def test_no_parking_timestamp_remains_unsupported():
     wrapped = AudiConnectVehicle(None, car)
     assert wrapped.park_time is None
     assert wrapped.park_time_supported is False
+
+
+@pytest.mark.parametrize(
+    ("updated", "power", "minutes"),
+    [("2026-12-26T22:24Z", 7.7, 0), ("2026-12-27T05:22Z", 0, 8503)],
+)
+def test_ready_for_charging_ignores_stale_values(updated, power, minutes):
+    from datetime import datetime
+
+    car = NS(vin="NOT_A_REAL_VIN", state={})
+    wrapped = AudiConnectVehicle(None, car)
+    car.state = {
+        "carType": "electric",
+        "last_update_time": datetime.fromisoformat(updated),
+        "chargingState": "readyForCharging",
+        "chargingPower": power,
+        "remainingChargingTime": minutes,
+    }
+    assert wrapped.charging_power == 0
+    assert wrapped.remaining_charging_time is None
+    assert wrapped.charging_complete_time is None
+
+
+@pytest.mark.parametrize("state", ["charging", "unknown", None])
+def test_ready_for_charging_hides_but_does_not_replace_frozen_time(state):
+    from datetime import UTC, datetime
+
+    car = NS(vin="NOT_A_REAL_VIN", state={})
+    wrapped = AudiConnectVehicle(None, car)
+    car.state = {
+        "carType": "electric",
+        "last_update_time": datetime(2026, 12, 26, 19, tzinfo=UTC),
+        "chargingState": state,
+        "chargingPower": 7.7,
+        "remainingChargingTime": 30,
+    }
+    expected = datetime(2026, 12, 26, 19, 30, tzinfo=UTC)
+    assert wrapped.charging_power == 7.7
+    assert wrapped.charging_complete_time == expected
+    car.state.update(chargingState="readyForCharging", remainingChargingTime=8503)
+    assert wrapped.charging_complete_time is None
+    car.state.update(chargingState="fullyCharged", remainingChargingTime=0)
+    assert wrapped.charging_complete_time == expected
