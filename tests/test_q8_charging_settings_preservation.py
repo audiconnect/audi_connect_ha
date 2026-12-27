@@ -137,3 +137,13 @@ def test_refusal_names_unrecognized_settings_without_their_values():
     assert "aSetting, zSetting" in str(err.value)
     assert "private-value" not in str(err.value)
     assert api.writes == []
+
+
+def test_unsuffixed_unlock_preference_is_preserved():
+    """A 2022 Q4 e-tron reports the unlock preference without AC/DC (#939)."""
+    svc, api = service({"autoUnlockPlugWhenCharged": "on", "targetSOC_pct": 80})
+    asyncio.run(svc.set_target_state_of_charge(VIN, 85))
+    assert api.writes[0][2] == {
+        "autoUnlockPlugWhenCharged": "on",
+        "targetSOC_pct": 85,
+    }

@@ -1264,6 +1264,7 @@ class AudiService:
                 (
                     "maxChargeCurrentAC_A",
                     "maxChargeCurrentAC",
+                    "autoUnlockPlugWhenCharged",
                     "autoUnlockPlugWhenChargedAC",
                     "autoUnlockPlugWhenChargedDC",
                     "targetSOC_pct",
