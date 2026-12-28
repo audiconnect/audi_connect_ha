@@ -4,13 +4,19 @@
       "already_configured": "A conta já foi configurada",
       "reauth_successful": "A reautenticação foi bem-sucedida",
       "reconfigure_successful": "A reconfiguração foi bem-sucedida",
-      "device_auth_failed": "Não foi possível iniciar o início de sessão do dispositivo com a Audi. Tente novamente mais tarde."
+      "device_auth_failed": "Não foi possível iniciar o início de sessão do dispositivo com a Audi. Tente novamente mais tarde.",
+      "auth0_auth_failed": "Não foi possível iniciar sessão na Audi através do navegador. Tente novamente mais tarde."
     },
     "create_entry": {},
     "error": {
       "authorization_pending": "Início de sessão ainda não detetado. Aprove o pedido no seu navegador e depois prima OK.",
       "device_auth_failed": "O início de sessão do dispositivo falhou. Comece novamente.",
-      "invalid_credentials": "Credenciais inválidas"
+      "cannot_connect": "Não foi possível contactar a Audi. Tente novamente.",
+      "invalid_credentials": "Credenciais inválidas",
+      "invalid_auth0_callback": "O URL de retorno do myAudi é inválido ou pertence a outra tentativa de início de sessão.",
+      "auth0_denied": "O início de sessão na Audi foi cancelado ou recusado.",
+      "auth0_auth_failed": "A Audi rejeitou o código de autorização. Inicie sessão novamente.",
+      "unexpected": "Erro inesperado"
     },
     "step": {
       "user": {
@@ -30,6 +36,44 @@
       "device": {
         "title": "Iniciar sessão na Audi",
         "description": "Abra a ligação seguinte e inicie sessão com a sua conta Audi para autorizar o Home Assistant:\n\n[{verification_uri}]({verification_uri})\n\nSe lhe for pedido um código, introduza: **{user_code}**\n\nApós aprovar o pedido, prima **OK**."
+      },
+      "auth0": {
+        "title": "Iniciar sessão na Audi",
+        "description": "Abra [{authorization_url}]({authorization_url}) numa janela privada do navegador e inicie sessão. A Audi redireciona depois para uma página localhost que pode mostrar um erro de ligação; isto é normal. Copie o URL completo da barra de endereço do navegador e cole-o abaixo.",
+        "data": {
+          "callback_url": "URL de retorno do myAudi"
+        }
+      },
+      "reauth_auth0": {
+        "title": "Reautenticar com a Audi",
+        "description": "Abra [{authorization_url}]({authorization_url}) numa janela privada do navegador e inicie sessão. A Audi redireciona depois para uma página localhost que pode mostrar um erro de ligação; isto é normal. Copie o URL completo da barra de endereço do navegador e cole-o abaixo.",
+        "data": {
+          "callback_url": "URL de retorno do myAudi"
+        }
+      },
+      "auth0_method": {
+        "title": "Iniciar sessão na Audi",
+        "description": "Escolha como iniciar sessão com a sua conta Audi.",
+        "menu_options": {
+          "auth0_headless": "E-mail e palavra-passe (sem navegador)",
+          "auth0": "Num navegador"
+        }
+      },
+      "auth0_headless": {
+        "title": "Iniciar sessão na Audi",
+        "description": "Introduza o e-mail e a palavra-passe do myAudi. O Home Assistant inicia sessão diretamente e guarda apenas o token de acesso resultante, nunca a sua palavra-passe. Se a Audi pedir um captcha ou uma verificação adicional, é levado automaticamente para o início de sessão no navegador.\n\nEste método de início de sessão vem do projeto VW Group Connect de @its-me-prash.",
+        "data": {
+          "username": "E-mail",
+          "password": "Palavra-passe"
+        }
+      },
+      "reauth_auth0_headless": {
+        "title": "Reautenticar com a Audi",
+        "description": "Introduza o e-mail e a palavra-passe do myAudi. O Home Assistant inicia sessão diretamente e guarda apenas o token de acesso resultante, nunca a sua palavra-passe. Se a Audi pedir um captcha ou uma verificação adicional, é levado automaticamente para o início de sessão no navegador.\n\nEste método de início de sessão vem do projeto VW Group Connect de @its-me-prash.",
+        "data": {
+          "username": "E-mail",
+          "password": "Palavra-passe"
+        }
       },
       "reauth_confirm": {
         "title": "Reautenticar com a Audi",
@@ -53,7 +97,7 @@
         "description": "Introduza o seu nome de utilizador e palavra-passe myAudi.",
         "data": {
           "username": "Nome de utilizador",
-          "password": "Senha"
+          "password": "Palavra-passe"
         }
       },
       "reauth_credentials": {
@@ -61,7 +105,7 @@
         "description": "O seu início de sessão Audi deixou de funcionar. Introduza novamente as suas credenciais.",
         "data": {
           "username": "Nome de utilizador",
-          "password": "Senha"
+          "password": "Palavra-passe"
         }
       }
     }
@@ -70,11 +114,226 @@
     "step": {
       "init": {
         "data": {
-          "scan_interval": "Intervalo de pesquisa"
+          "scan_initial": "Atualização da nuvem no arranque",
+          "refresh_vehicle_data_after_action": "Atualizar os dados do veículo após uma ação",
+          "climate_quick_start": "Arranque rápido da climatização com as definições guardadas no carro",
+          "update_sleep": "Atraso da atualização da nuvem",
+          "scan_interval": "Intervalo de pesquisa",
+          "filter_vins": "VINs excluídos",
+          "edit_local_dealer": "Editar os dados do concessionário e da assistência local",
+          "experimental_commands": "Ativar controlos experimentais do veículo"
         },
         "title": "Opções Audi Connect",
         "data_description": {
-          "scan_interval": "(Minutos) É necessário reiniciar para que o novo intervalo de verificação entre em vigor."
+          "scan_initial": "Fazer uma atualização da nuvem logo no arranque.",
+          "climate_quick_start": "Quando o cartão de climatização é ligado, enviar um pedido de arranque CARIAD sem corpo, usando as definições já guardadas no veículo. Não envia a temperatura mostrada no Home Assistant. Solução opcional para carros mais recentes; deixe desativado se não for necessário.",
+          "refresh_vehicle_data_after_action": "Enviar um comando de atualização do veículo após cada ação de serviço (por exemplo, climatização, trancar). Normalmente não é necessário, porque o veículo comunica sozinho com a nuvem depois de um comando. Cada atualização do veículo conta para o limite de pedidos da API. Para melhorar a resposta, aumente antes o Atraso da atualização da nuvem.",
+          "update_sleep": "Segundos a aguardar após uma ação de serviço antes de atualizar os dados da nuvem. Um atraso maior dá ao veículo mais tempo para enviar o estado atualizado para a nuvem.",
+          "scan_interval": "(Minutos) É necessário reiniciar para que o novo intervalo de verificação entre em vigor.",
+          "filter_vins": "Lista de VINs, separados por vírgulas, a excluir da configuração e das atualizações.",
+          "edit_local_dealer": "Abrir o formulário para guardar localmente os dados do concessionário, da marcação de assistência e da garantia, sem pedidos à API da Audi.",
+          "experimental_commands": "Mostrar ações CARIAD adicionais, acionadas pelo utilizador, de carregamento, aquecimento dos vidros e ativação. Desativado por predefinição. Confirme o funcionamento real; um HTTP 200 não prova que o veículo executou a ação."
+        }
+      },
+      "dealer_vehicle": {
+        "title": "Escolher veículo",
+        "data": {
+          "vehicle": "Veículo Audi"
+        }
+      },
+      "dealer": {
+        "title": "Concessionário e assistência (local)",
+        "description": "Os dados ficam no Home Assistant. Esta funcionalidade não obtém informações do concessionário a partir da Audi.",
+        "data": {
+          "dealer_name": "Nome do concessionário",
+          "dealer_city": "Cidade",
+          "dealer_address": "Morada",
+          "dealer_phone": "Telefone",
+          "dealer_website": "Site",
+          "next_service_date": "Próxima marcação de assistência",
+          "warranty_expiry": "Fim da garantia",
+          "clear": "Remover os dados locais deste veículo"
+        }
+      }
+    },
+    "error": {
+      "invalid_dealer": "Verifique a data, o site e o tamanho dos campos.",
+      "invalid_vehicle": "Selecione um veículo válido."
+    },
+    "abort": {
+      "no_vehicle_available": "Neste momento não há nenhum veículo Audi carregado."
+    }
+  },
+  "selector": {
+    "vehicle_actions": {
+      "options": {
+        "lock": "Trancar",
+        "unlock": "Destrancar",
+        "start_climatisation": "Iniciar climatização (antigo)",
+        "stop_climatisation": "Parar climatização",
+        "start_charger": "Iniciar carregamento",
+        "start_timed_charger": "Iniciar carregamento programado",
+        "stop_charger": "Parar carregamento",
+        "start_preheater": "Iniciar pré-aquecimento (antigo)",
+        "stop_preheater": "Parar pré-aquecimento",
+        "start_window_heating": "Iniciar aquecimento dos vidros",
+        "stop_window_heating": "Parar aquecimento dos vidros"
+      }
+    }
+  },
+  "services": {
+    "refresh_vehicle_data": {
+      "name": "Atualizar dados do veículo",
+      "description": "Pede diretamente uma atualização do estado do veículo, ao contrário do mecanismo normal de atualização, que só obtém dados da nuvem.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi a atualizar."
+        }
+      }
+    },
+    "execute_vehicle_action": {
+      "name": "Executar ação no veículo",
+      "description": "Executa várias ações no veículo.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi onde executar a ação."
+        },
+        "action": {
+          "name": "Ação",
+          "description": "A ação específica a executar no veículo. As ações disponíveis podem variar consoante o veículo.",
+          "example": "lock"
+        }
+      }
+    },
+    "start_climate_control": {
+      "name": "Iniciar climatização",
+      "description": "Inicia a climatização com opções de temperatura, aquecimento das superfícies de vidro e conforto automático dos bancos.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi onde iniciar a climatização."
+        },
+        "temp_f": {
+          "name": "Temperatura pretendida (Fahrenheit)",
+          "description": "(Opcional) Temperatura em °F. Se não for indicada, usa 70°F. Sobrepõe-se a 'temp_c'."
+        },
+        "temp_c": {
+          "name": "Temperatura pretendida (Celsius)",
+          "description": "(Opcional) Temperatura em °C. Se não for indicada, usa 21°C. É ignorada se 'temp_f' for indicada."
+        },
+        "glass_heating": {
+          "name": "Aquecimento das superfícies de vidro",
+          "description": "(Opcional) Ativar ou desativar o aquecimento das superfícies de vidro."
+        },
+        "seat_fl": {
+          "name": "Conforto automático do banco: dianteiro esquerdo",
+          "description": "(Opcional) Ativar ou desativar o conforto automático do banco dianteiro esquerdo."
+        },
+        "seat_fr": {
+          "name": "Conforto automático do banco: dianteiro direito",
+          "description": "(Opcional) Ativar ou desativar o conforto automático do banco dianteiro direito."
+        },
+        "seat_rl": {
+          "name": "Conforto automático do banco: traseiro esquerdo",
+          "description": "(Opcional) Ativar ou desativar o conforto automático do banco traseiro esquerdo."
+        },
+        "seat_rr": {
+          "name": "Conforto automático do banco: traseiro direito",
+          "description": "(Opcional) Ativar ou desativar o conforto automático do banco traseiro direito."
+        },
+        "climatisation_at_unlock": {
+          "name": "Climatização ao destrancar",
+          "description": "(Opcional) Manter a climatização ativa quando o veículo é destrancado."
+        },
+        "climatisation_mode": {
+          "name": "Modo de climatização",
+          "description": "(Opcional) Conforto máximo (Comfort) ou poupança de energia (Economy). A predefinição é Comfort."
+        }
+      }
+    },
+    "refresh_cloud_data": {
+      "name": "Atualizar dados da nuvem",
+      "description": "Obtém os dados atuais da nuvem sem pedir uma atualização ao veículo. Os dados podem estar desatualizados se o veículo não tiver comunicado recentemente."
+    },
+    "start_auxiliary_heating": {
+      "name": "Iniciar aquecimento auxiliar",
+      "description": "Inicia o aquecimento auxiliar do veículo, com opção de duração.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi onde iniciar o aquecimento auxiliar."
+        },
+        "duration": {
+          "name": "Duração",
+          "description": "O número de minutos que o aquecimento auxiliar deve funcionar antes de desligar. Se não for indicado, usa 20 minutos."
+        }
+      }
+    },
+    "set_location_charge_target": {
+      "name": "Definir objetivo de carga do local",
+      "description": "Define o nível de carga pretendido de um perfil de carregamento de um local. Ao contrário do objetivo global, é este valor que determina onde o carregamento para nesse local. É uma definição permanente: aplica-se a todos os carregamentos nesse local até ser alterada.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi."
+        },
+        "profile_id": {
+          "name": "Perfil",
+          "description": "O ID do perfil de carregamento a alterar. Deixe vazio para alterar o perfil do local onde o carro está estacionado."
+        },
+        "target_soc": {
+          "name": "Nível de carga pretendido",
+          "description": "Nível de carga pretendido para este local, de 20 a 100%, em intervalos de 5."
+        }
+      }
+    },
+    "set_charge_mode": {
+      "name": "Definir modo de carregamento",
+      "description": "Define o modo de carregamento do veículo. É uma preferência e não inicia nem para um carregamento em curso.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi para o qual definir o modo de carregamento."
+        },
+        "charge_mode": {
+          "name": "Modo de carregamento",
+          "description": "manual carrega sempre que estiver ligado; timer carrega só nos horários programados do veículo."
+        }
+      }
+    },
+    "set_target_soc": {
+      "name": "Definir nível de carga pretendido",
+      "description": "Define o nível de carga pretendido (% da bateria) do veículo.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi para o qual definir o nível de carga pretendido."
+        },
+        "target_soc": {
+          "name": "Nível de carga pretendido",
+          "description": "Percentagem de carga pretendida (20-100%)."
+        }
+      }
+    },
+    "start_engine": {
+      "name": "Ligar o motor",
+      "description": "Liga o motor do veículo à distância. É necessário definir o S-PIN na configuração.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi onde ligar o motor."
+        }
+      }
+    },
+    "stop_engine": {
+      "name": "Desligar o motor",
+      "description": "Desliga o motor do veículo à distância.",
+      "fields": {
+        "device_id": {
+          "name": "Veículo",
+          "description": "O veículo Audi onde desligar o motor."
         }
       }
     }
