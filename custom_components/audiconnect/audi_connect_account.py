@@ -1139,7 +1139,13 @@ class AudiConnectVehicle:
             )
             raise
         except ClientResponseError as cre:
-            if cre.status == 404:
+            if cre.status == 404 and self.has_capability("parkingPosition"):
+                # The car has the capability, so there is just no stored position now
+                _LOGGER.debug(
+                    "POSITION: No stored vehicle position for VIN: %s. Received 404 status.",
+                    redacted_vin,
+                )
+            elif cre.status == 404:
                 _LOGGER.debug(
                     "POSITION: ClientResponseError with status %s for VIN: %s. Vehicle does not support position — disabling.",
                     cre.status,
